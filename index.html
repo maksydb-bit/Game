@@ -54,7 +54,12 @@ button.l{background:#ff2e88}button.r{background:#1e8bff}
     <div><label for="t1">Команда 1 (пишут «1»)</label><input id="t1" type="text" maxlength="12"></div>
     <div><label for="t2">Команда 2 (пишут «2»)</label><input id="t2" type="text" maxlength="12"></div>
   </div>
-  <label class="chk"><input type="checkbox" id="likes"> Лайки тоже толкают стену</label>
+  <label class="chk"><input type="checkbox" id="likes"> Лайки тоже толкают стену (1 лайк = 1 очко)</label>
+  <label for="likemode">Кому идёт очко за лайк</label>
+  <select id="likemode" style="width:100%;font:16px Rubik,sans-serif;padding:11px;border-radius:10px;border:1px solid #463e8a;background:#16123a;color:#fff;min-height:44px">
+    <option value="team">Команде зрителя</option>
+    <option value="both">Обеим командам по 1 очку</option>
+  </select>
   <label class="chk"><input type="checkbox" id="chats"> Комментарии тоже толкают стену</label>
   <p style="margin-top:6px">Если обе галочки сняты, стену двигают только подарки. Вступить в команду всё равно можно комментарием «1» или «2».</p>
   <h2 style="margin-top:20px;font-size:18px">Очки за подарки</h2>
@@ -98,9 +103,9 @@ const cv=$('cv'),cx=cv.getContext('2d');
 const store={get(k,d){try{const v=localStorage.getItem('ss_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ss_'+k,JSON.stringify(v))}catch(e){}}};
 const TEAM=[{c:'#ff2e88',d:'#c4126a',lt:'#ff8cc0',shirt:'#ff8a2a'},{c:'#1e8bff',d:'#0f5fc4',lt:'#8cc6ff',shirt:'#7cc3ff'}];
 let names=[store.get('t1','Девушки'),store.get('t2','Парни')];
-let DUR=store.get('dur',90),LIKES=store.get('likes',false),CHATS=store.get('chats',false);
+let DUR=store.get('dur',90),LIKES=store.get('likes2',true),CHATS=store.get('chats',false);
 $('likes').checked=LIKES;$('chats').checked=CHATS;
-$('likes').onchange=e=>{LIKES=e.target.checked;store.set('likes',LIKES)};
+$('likes').onchange=e=>{LIKES=e.target.checked;store.set('likes2',LIKES)};
 $('chats').onchange=e=>{CHATS=e.target.checked;store.set('chats',CHATS)};
 $('t1').value=names[0];$('t2').value=names[1];$('dur').value=DUR;
 $('t1').oninput=e=>{names[0]=e.target.value.trim()||'Команда 1';store.set('t1',names[0])};
@@ -126,7 +131,7 @@ let players=store.get('players',{});
 {const re=/^(alina|maks_07|kot_vasya|dima77|lena\.k|timur|sasha_pro|vika|orbita|zhenya|kira|mila_x|roma|nika|artem)\d*$/;for(const n of Object.keys(players))if(re.test(n))delete players[n]}
 let wins=store.get('wins',[0,0]);
 let R=newRound();
-function newRound(){return{score:[0,0],push:[{},{}],end:0,over:0,winner:-1}}
+function newRound(){return{score:[0,0],push:[{},{}],end:Date.now()+DUR*1000,over:0,winner:-1}}
 const DEF_GIFTS=[['Rose, Роза',10,0],['TikTok',10,1],['Finger Heart',50,0],['GG',10,1],['Doughnut',300,0],['Hand Hearts',1000,1],['Galaxy',10000,-1]];
 let GIFTS=store.get('gifts',null)||DEF_GIFTS.map(a=>a.slice()),OTHER=store.get('other',10);
 GIFTS.forEach(g=>{if(g[2]==null)g[2]=-1});
@@ -162,7 +167,6 @@ function join(name,t,quiet){
 function addRecent(name,t){for(const k of[0,1])recent[k]=recent[k].filter(r=>r.n!==name);recent[t].unshift({n:name,c:COLORS[hash(name)%COLORS.length]});recent[t].length=Math.min(recent[t].length,14)}
 function score(name,pts,t,label,big){
   if(R.over)return;
-  if(!R.end)R.end=Date.now()+DUR*1000;
   R.score[t]+=pts;R.push[t][name]=(R.push[t][name]||0)+pts;
   pushPow[t]=Math.min(1,pushPow[t]+.15+pts/200);flash[t]=1;
   if(!recent[t].some(r=>r.n===name))addRecent(name,t);
@@ -181,10 +185,11 @@ function onChat(name,text){
 }
 let likeBuf={};
 function onLike(name,n){if(!LIKES)return;likeBuf[name]=(likeBuf[name]||0)+n}
-setInterval(()=>{for(const[n,c]of Object.entries(likeBuf))score(n,c,teamOf(n));likeBuf={}},700);
+let LIKEMODE=store.get('likemode','team');$('likemode').value=LIKEMODE;$('likemode').onchange=e=>{LIKEMODE=e.target.value;store.set('likemode',LIKEMODE)};
+setInterval(()=>{for(const[n,c]of Object.entries(likeBuf)){if(LIKEMODE==='both'){score(n,c,0);score(n,c,1)}else score(n,c,teamOf(n))}likeBuf={}},700);
 function onGift(name,gname,dia,count){
   const g=giftInfo(gname,dia),t=g.t>=0?g.t:teamOf(name),pts=g.p*count;if(!pts)return;
-  score(name,pts,t,pts>=500?'РЫВОК КОМАНДЫ!':pts>=50?gname+(count>1?' ×'+count:''):null,pts>=200);
+  score(name,pts,t,pts>=500?'СУПЕРБОНУС!':pts>=50?'Бонус: '+gname+(count>1?' ×'+count:''):null,pts>=200);
   if(pts>=500){for(let i=0;i<80;i++){const a=Math.random()*6.28,s=7*Math.random()+2;parts.push({x:pos*W,y:H*.6,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:0,c:TEAM[t].lt,r:4})}}
 }
 function onFollow(name){const t=teamOf(name);score(name,20,t,'Новый подписчик',false)}
@@ -329,15 +334,16 @@ function pusher(hx,fy,dir,team,t,pow){
   if(team===0){cx.beginPath();cx.ellipse(hd.x-dir*20*s,hd.y+2*s,9*s,16*s,0,0,6.28);cx.fill()}
   if(pow>.3){cx.strokeStyle='#ffffffaa';cx.lineWidth=3*s;for(let i=0;i<3;i++){const yy=hd.y-10*s+i*10*s;cx.beginPath();cx.moveTo(hd.x-dir*34*s,yy);cx.lineTo(hd.x-dir*(48+pow*14)*s,yy-4*s);cx.stroke()}}
 }
-function hintFor(k){if(LIKES)return 'Пиши «'+(k+1)+'» и лайкай';const c=legendCols()[k].filter(g=>g[2]);return c.length?'Дари '+c[0][0]:'Пиши «'+(k+1)+'» и дари'}
+function hintFor(k){return 'Вступить: «'+(k+1)+'»'}
 function legendCols(){const cols=[[],[]];for(const[n,p,t]of GIFTS){const nm=String(n).split(',')[0].trim();if(!nm||!(+p>0))continue;for(const k of[0,1])if(t===k||t==null||t===-1)cols[k].push([nm,+p,t===k])}for(const c of cols)c.sort((a,b)=>a[1]-b[1]);return cols}
 function legend(x,y,w,t){
+  if(LIKES){const lw=Math.min(w,200*S);rr(x+(w-lw)/2,y,lw,26*S,13*S);cx.fillStyle='#16123ae6';cx.fill();txt(LIKEMODE==='both'?'Лайк = +1 очко обеим':'Лайк = +1 очко команде',x+w/2,y+18*S,fitSize(LIKEMODE==='both'?'Лайк = +1 очко обеим':'Лайк = +1 очко команде',lw-20*S,13*S),'#fff');y+=32*S}
   if(!SHOWG)return y;const cols=legendCols();if(!cols[0].length&&!cols[1].length)return y;
-  const PER=4,pages=Math.max(1,Math.ceil(Math.max(cols[0].length,cols[1].length)/PER)),pg=Math.floor(t/5000)%pages;
+  const PER=LIKES?3:4,pages=Math.max(1,Math.ceil(Math.max(cols[0].length,cols[1].length)/PER)),pg=Math.floor(t/5000)%pages;
   const rows=Math.min(PER,Math.max(cols[0].length,cols[1].length)),cw=(w-6*S)/2,h=(28+rows*26)*S;
   for(const k of[0,1]){const x0=x+k*(cw+6*S),T=TEAM[k];
     rr(x0,y,cw,h,12*S);cx.fillStyle=T.d+'f0';cx.fill();cx.strokeStyle='#ffffff55';cx.lineWidth=1.5*S;cx.stroke();
-    txt(fit('Подарки за: '+names[k],cw-(pages>1?40:20)*S,12*S),x0+10*S,y+18*S,12*S,'#ffd23f','left');
+    txt(fit('Бонусы · '+names[k],cw-(pages>1?40:20)*S,12*S),x0+10*S,y+18*S,12*S,'#ffd23f','left');
     if(pages>1)txt((pg+1)+'/'+pages,x0+cw-10*S,y+18*S,11*S,'#ffffffaa','right',500);
     cols[k].slice(pg*PER,pg*PER+PER).forEach(([n,p],i)=>{const yy=y+(28+i*26)*S;
       rr(x0+6*S,yy,cw-12*S,22*S,11*S);cx.fillStyle='#ffffff26';cx.fill();
@@ -350,7 +356,7 @@ function board(x,y,w,team){
   const T=TEAM[team],list=Object.entries(R.push[team]).sort((a,b)=>b[1]-a[1]).slice(0,5);
   rr(x,y,w,(30+5*22)*S,12*S);cx.fillStyle='#16123a66';cx.fill();
   txt('Лучшие игроки',x+10*S,y+19*S,11*S,T.lt,'left');
-  if(!list.length){txt('Пока никого.',x+w/2,y+70*S,13*S,'#ffffffcc');txt('Подари и попади в топ!',x+w/2,y+92*S,fitSize('Подари и попади в топ!',w-16*S,13*S),'#fff')}
+  if(!list.length){txt('Пока никого',x+w/2,y+70*S,13*S,'#ffffffcc')}
   list.forEach(([n,v],i)=>{const yy=y+(40+i*22)*S;
     txt(String(i+1),x+12*S,yy,12*S,'#fff','left');
     avatar(x+33*S,yy-4*S,7.5*S,n,COLORS[hash(n)%COLORS.length],'#fff');
@@ -395,9 +401,7 @@ function draw(){
     stroke(fit(banner.b,W*.3,15*S),pad+52*S,y0+32*S,15*S,'#fff','left');
     stroke(fit(banner.a,W*.5,20*S),W-pad-12*S,y0+34*S,20*S,'#ffd23f','right');cx.globalAlpha=1}}
   const left=R.end?Math.max(0,Math.ceil((R.end-now)/1000)):DUR;
-  if(!R.over&&!R.end){rr(W/2-50*S,H-74*S,100*S,44*S,22*S);cx.fillStyle='#16123acc';cx.fill();
-    txt('ждём первый',W/2,H-58*S,11*S,'#ffffffcc',null,500);txt('подарок',W/2,H-40*S,14*S,'#ffd23f')}
-  else if(!R.over){
+  if(!R.over){
     if(left<=10&&left>0){const f=((R.end-now)%1000)/1000;cx.globalAlpha=.4+f*.6;stroke(String(left),W/2,H*.5,(70+f*40)*S,'#fff');cx.globalAlpha=1}
     rr(W/2-46*S,H-74*S,92*S,44*S,22*S);cx.fillStyle='#16123acc';cx.fill();
     txt('осталось',W/2,H-60*S,10*S,'#ffffffcc',null,500);
