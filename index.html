@@ -12,7 +12,7 @@
 :root{--bg:#16123a;--ink:#fff;--acc:#ffd23f;--panel:#201b4f}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
 #gear{position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;font:800 20px Rubik,sans-serif;opacity:.35}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #panel{position:fixed;inset:auto 0 0 0;max-height:90%;overflow:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s;box-shadow:0 -10px 40px #0008;-webkit-user-select:text;user-select:text}
@@ -64,6 +64,13 @@ button.l{background:#ff2e88}button.r{background:#1e8bff}
   <label class="chk"><input type="checkbox" id="showgifts"> Показывать зрителям список подарков на экране игры</label>
   <label for="other">Подарок не из списка: очков за каждый алмаз</label>
   <input id="other" type="number" min="0" max="1000" inputmode="numeric">
+  <label for="fit">Как показывать игру в окне</label>
+  <select id="fit" style="width:100%;font:16px Rubik,sans-serif;padding:11px;border-radius:10px;border:1px solid #463e8a;background:#16123a;color:#fff;min-height:44px">
+    <option value="stretch">На всё окно (для LIVE Studio: кадр 9:16 сам выправит пропорции)</option>
+    <option value="keep">Сохранять пропорции телефона (полосы по бокам)</option>
+  </select>
+  <label for="zoom">Размер надписей и персонажей: <b id="zoomv"></b></label>
+  <input id="zoom" type="range" min="80" max="130" step="5" style="width:100%;height:44px">
   <label for="dur">Длина раунда, секунд</label>
   <input id="dur" type="number" min="20" max="600" step="10" inputmode="numeric">
   <p style="margin-top:16px">Проверка без эфира:</p>
@@ -100,8 +107,19 @@ $('t2').oninput=e=>{names[1]=e.target.value.trim()||'Команда 2';store.set
 $('dur').onchange=e=>{DUR=Math.max(20,Math.min(600,+e.target.value||90));e.target.value=DUR;store.set('dur',DUR)};
 
 let W=0,H=0,S=1,dpr=1;
-function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;S=Math.min(W/400,H/720)}
+let ZOOM=store.get('zoom',0);
+let FIT=store.get('fit','stretch'),K=2;
+function resize(){
+  const z=ZOOM||115;W=400;H=711;S=z/100;
+  const vw=innerWidth,vh=innerHeight;let cw=vw,ch=vh;
+  if(FIT==='keep'){const r=Math.min(vw/W,vh/H);cw=W*r;ch=H*r}
+  K=Math.min(4,Math.max(1.5,Math.max(cw/W,ch/H)*(window.devicePixelRatio||1)));
+  cv.width=Math.round(W*K);cv.height=Math.round(H*K);
+  cv.style.width=cw+'px';cv.style.height=ch+'px';cv.style.left=(vw-cw)/2+'px';cv.style.top=(vh-ch)/2+'px';
+  const zi=document.getElementById('zoom');if(zi){zi.value=z;document.getElementById('zoomv').textContent=z+'%'}}
 addEventListener('resize',resize);resize();
+$('fit').value=FIT;$('fit').onchange=e=>{FIT=e.target.value;store.set('fit',FIT);resize()};
+$('zoom').oninput=e=>{ZOOM=+e.target.value;store.set('zoom',ZOOM);resize()};
 
 let players=store.get('players',{});
 let wins=store.get('wins',[0,0]);
@@ -281,7 +299,7 @@ function person(x,y,r,name,c,ring,t,bob){
   stroke(fit(name,r*4.2,10*S),x,yy-r-4*S,10*S,'#fff','center','#0007');
 }
 function pusher(hx,fy,dir,team,t,pow){
-  const s=S*.85,T=TEAM[team];
+  const s=.74*Math.min(1.1,S),T=TEAM[team];
   const strain=Math.sin(t/(pow>.2?90:400))*(2+pow*4)*s;
   const hip={x:hx-dir*(118*s)+strain*dir*.5,y:fy-92*s};
   const sh={x:hx-dir*(44*s),y:fy-168*s+strain*.4};
@@ -330,7 +348,7 @@ function board(x,y,w,team){
 function draw(){
   const t=performance.now(),now=Date.now();
   tick();
-  cx.setTransform(dpr,0,0,dpr,0,0);
+  cx.setTransform(K,0,0,K,0,0);
   const lx=pos*W,pad=12*S,fy=H*.86;
   for(const k of[0,1]){flash[k]*=.9;pushPow[k]*=.985}
   for(const k of[0,1]){const T=TEAM[k];const x0=k?lx:0,x1=k?W:lx;
@@ -345,7 +363,7 @@ function draw(){
   for(const k of[0,1]){const x0=k?lx+34*S:pad,x1=k?W-pad:lx-34*S,cw=x1-x0;if(cw<40*S)continue;
     const per=Math.max(1,Math.floor(cw/(46*S)));
     recent[k].forEach((p,i)=>{const row=Math.floor(i/per),col=i%per;if(row>2)return;
-      const y0c=Math.max(H*.38,LEGEND_BOTTOM+40*S);if(y0c+row*62*S>fy-215*S&&row>0)return;
+      const y0c=Math.max(H*.38,LEGEND_BOTTOM+40*S);if(y0c+row*62*S+44*S>fy-225*.74*Math.min(1.1,S))return;
       const x=x0+(col+.5)*cw/per+(row%2?8*S:0),y=y0c+row*62*S;
       const hop=p.hit&&t-p.hit<300?-Math.sin((t-p.hit)/300*Math.PI)*14*S:0;
       person(x,y+hop,14*S,p.n,p.c,TEAM[k].lt,t,hash(p.n)%7)})}
@@ -356,7 +374,7 @@ function draw(){
   parts=parts.filter(p=>p.t<(p.conf?220:60));cx.globalAlpha=1;
   stroke(String(R.score[0]),pad,48*S,44*S,'#fff','left');stroke(String(R.score[1]),W-pad,48*S,44*S,'#fff','right');
   stroke(fit(names[0],W/2-40*S,17*S),pad,72*S,17*S,'#fff','left');stroke(fit(names[1],W/2-40*S,17*S),W-pad,72*S,17*S,'#fff','right');
-  stroke('Побед '+wins[0]+' : '+wins[1],W/2,72*S,13*S,'#fff');
+  if(W/S>=370)stroke('Побед '+wins[0]+' : '+wins[1],W/2,72*S,13*S,'#fff');
   const bw=(W-pad*3)/2;board(pad,84*S,bw,0);board(pad*2+bw,84*S,bw,1);
   LEGEND_BOTTOM=legend(pad,84*S+(30+5*22)*S+8*S,W-pad*2,t);
   if(banner){const a=(t-banner.t)/1000;if(a>2.6)banner=null;else{const k=Math.min(1,a*5)*(a>2.2?(2.6-a)/.4:1);cx.globalAlpha=k;const T=TEAM[banner.team];
