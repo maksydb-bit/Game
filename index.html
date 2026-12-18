@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Стенка на стенку</title>
-<meta name="claude:search" content="Командная игра для TikTok LIVE: зрители вступают в одну из двух команд комментарием, а подарки (и по желанию лайки) толкают светящуюся стену на сторону соперника. Вертикальный экран, разделённый на розовую и синюю половины, с персонажами, которые давят на стену, счётом, таймером раунда и таблицами лучших игроков. Похоже на перетягивание каната или битву команд.">
+<meta name="claude:search" content="Командная игра для TikTok LIVE: зрители вступают в одну из двух команд комментарием, а подарки (и по желанию лайки) толкают светящуюся стену на сторону соперника. Вертикальный экран, разделённый на розовую и синюю половины, с персонажами, которые давят на стену, счётом, таймером раунда и таблицами лучших игроков. Над полем видна таблица, сколько очков даёт каждый подарок. Похоже на перетягивание каната или битву команд.">
 <meta name="theme-color" content="#16123a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
@@ -61,6 +61,7 @@ button.l{background:#ff2e88}button.r{background:#1e8bff}
   <p>Для каждого подарка своё число очков. Название пишите как в TikTok (обычно по‑английски, например Rose). Точные названия видно в журнале событий. Можно через запятую: Rose, Роза.</p>
   <div id="gifts"></div>
   <div class="row"><button class="b" id="addgift">+ Добавить подарок</button><button class="b" id="defgifts">Вернуть как было</button></div>
+  <label class="chk"><input type="checkbox" id="showgifts"> Показывать зрителям список подарков на экране игры</label>
   <label for="other">Подарок не из списка: очков за каждый алмаз</label>
   <input id="other" type="number" min="0" max="1000" inputmode="numeric">
   <label for="dur">Длина раунда, секунд</label>
@@ -116,6 +117,7 @@ function renderGifts(){const box=$('gifts');box.innerHTML='';GIFTS.forEach((g,i)
 renderGifts();
 $('addgift').onclick=()=>{GIFTS.push(['',10]);saveGifts();renderGifts();$('gn'+(GIFTS.length-1)).focus()};
 $('defgifts').onclick=()=>{GIFTS=DEF_GIFTS.map(a=>a.slice());saveGifts();renderGifts()};
+let SHOWG=store.get('showgifts',true);$('showgifts').checked=SHOWG;$('showgifts').onchange=e=>{SHOWG=e.target.checked;store.set('showgifts',SHOWG)};
 $('other').value=OTHER;$('other').oninput=e=>{OTHER=Math.max(0,+e.target.value||0);store.set('other',OTHER)};
 function giftPts(gname,dia){const n=String(gname).toLowerCase().trim();for(const[names,p]of GIFTS){if(String(names).toLowerCase().split(',').map(x=>x.trim()).filter(Boolean).includes(n))return p}return Math.max(1,dia)*OTHER}
 let pos=.5,pops=[],parts=[],banner=null,flash=[0,0],pushPow=[0,0],recent=[[],[]];
@@ -284,6 +286,21 @@ function pusher(hx,fy,dir,team,t,pow){
   if(team===0){cx.beginPath();cx.ellipse(hd.x-dir*20*s,hd.y+2*s,9*s,16*s,0,0,6.28);cx.fill()}
   if(pow>.3){cx.strokeStyle='#ffffffaa';cx.lineWidth=3*s;for(let i=0;i<3;i++){const yy=hd.y-10*s+i*10*s;cx.beginPath();cx.moveTo(hd.x-dir*34*s,yy);cx.lineTo(hd.x-dir*(48+pow*14)*s,yy-4*s);cx.stroke()}}
 }
+function legendItems(){return GIFTS.map(([n,p])=>[String(n).split(',')[0].trim(),+p||0]).filter(g=>g[0]&&g[1]>0).sort((a,b)=>a[1]-b[1])}
+function legendLayout(w){const items=legendItems(),rows=[[]];let x=0;cx.font='800 '+13*S+'px Rubik,sans-serif';
+  for(const it of items){const cw=cx.measureText(it[0]).width+cx.measureText('+'+it[1]).width+30*S;if(x+cw>w&&rows[rows.length-1].length){rows.push([]);x=0}rows[rows.length-1].push({n:it[0],p:it[1],w:Math.min(cw,w)});x+=cw+6*S}
+  const pages=[];for(let i=0;i<rows.length;i+=2)pages.push(rows.slice(i,i+2));return pages}
+function legend(x,y,w,t){
+  if(!SHOWG)return y;const pages=legendLayout(w);if(!pages[0]||!pages[0][0].length)return y;
+  const pg=pages[Math.floor(t/5000)%pages.length],h=(22+pg.length*30)*S;
+  rr(x,y,w,h+6*S,12*S);cx.fillStyle='#16123ae6';cx.fill();
+  txt('Очки за подарки'+(pages.length>1?'  '+(pages.indexOf(pg)+1)+'/'+pages.length:''),x+10*S,y+16*S,11*S,'#ffd23f','left');
+  pg.forEach((row,ri)=>{let cxp=x+8*S;const yy=y+(22+ri*30)*S;
+    for(const c of row){rr(cxp,yy,c.w,24*S,12*S);cx.fillStyle='#ffffff1f';cx.fill();
+      cx.font='800 '+13*S+'px Rubik,sans-serif';const pw=cx.measureText('+'+c.p).width;
+      txt(fit(c.n,c.w-pw-26*S,13*S),cxp+10*S,yy+17*S,13*S,'#fff','left',500);txt('+'+c.p,cxp+c.w-10*S,yy+17*S,13*S,'#ffd23f','right');cxp+=c.w+6*S}});
+  return y+h+6*S}
+let LEGEND_BOTTOM=0;
 function board(x,y,w,team){
   const T=TEAM[team],list=Object.entries(R.push[team]).sort((a,b)=>b[1]-a[1]).slice(0,5);
   rr(x,y,w,(30+5*22)*S,12*S);cx.fillStyle='#16123a66';cx.fill();
@@ -312,7 +329,8 @@ function draw(){
   for(const k of[0,1]){const x0=k?lx+34*S:pad,x1=k?W-pad:lx-34*S,cw=x1-x0;if(cw<40*S)continue;
     const per=Math.max(1,Math.floor(cw/(46*S)));
     recent[k].forEach((p,i)=>{const row=Math.floor(i/per),col=i%per;if(row>2)return;
-      const x=x0+(col+.5)*cw/per+(row%2?8*S:0),y=H*.38+row*62*S;
+      const y0c=Math.max(H*.38,LEGEND_BOTTOM+40*S);if(y0c+row*62*S>fy-215*S&&row>0)return;
+      const x=x0+(col+.5)*cw/per+(row%2?8*S:0),y=y0c+row*62*S;
       const hop=p.hit&&t-p.hit<300?-Math.sin((t-p.hit)/300*Math.PI)*14*S:0;
       person(x,y+hop,14*S,p.n,p.c,TEAM[k].lt,t,hash(p.n)%7)})}
   pusher(lx-3*S,fy,1,0,t,pushPow[0]);pusher(lx+3*S,fy,-1,1,t,pushPow[1]);
@@ -324,6 +342,7 @@ function draw(){
   stroke(fit(names[0],W/2-40*S,17*S),pad,72*S,17*S,'#fff','left');stroke(fit(names[1],W/2-40*S,17*S),W-pad,72*S,17*S,'#fff','right');
   stroke('Побед '+wins[0]+' : '+wins[1],W/2,72*S,13*S,'#fff');
   const bw=(W-pad*3)/2;board(pad,84*S,bw,0);board(pad*2+bw,84*S,bw,1);
+  LEGEND_BOTTOM=legend(pad,84*S+(30+5*22)*S+8*S,W-pad*2,t);
   if(banner){const a=(t-banner.t)/1000;if(a>2.6)banner=null;else{const k=Math.min(1,a*5)*(a>2.2?(2.6-a)/.4:1);cx.globalAlpha=k;const T=TEAM[banner.team];
     const y0=H*.27;rr(pad,y0,W-pad*2,52*S,14*S);cx.fillStyle=T.d+'ee';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2*S;cx.stroke();
     avatar(pad+28*S,y0+26*S,16*S,banner.b,COLORS[hash(banner.b)%COLORS.length],'#fff');
