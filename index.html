@@ -49,6 +49,7 @@ button.l{background:#ff2e88}button.r{background:#1e8bff}
     <button class="b go" id="connect">Подключить к эфиру</button>
     <button class="b" id="disconnect">Отключить</button>
   </div>
+  <div id="counts" style="margin-top:8px;font-size:14px;color:#d3ccff">Получено из эфира: пока ничего</div>
   <div id="status">Не подключено. Можно проверить игру тестовыми кнопками ниже.</div>
   <div class="two">
     <div><label for="t1">Команда 1 (пишут «1»)</label><input id="t1" type="text" maxlength="12"></div>
@@ -223,6 +224,8 @@ function open(nick,key){
 }
 function disconnect(){want=false;clearTimeout(retry);if(ws)try{ws.close()}catch(e){}setStatus('Отключено.')}
 const pick=(o,...ps)=>{for(const p of ps){let v=o;for(const k of p.split('.')){if(v==null)break;v=v[k]}if(v!=null&&v!=='')return v}};
+const CNT={like:0,gift:0,chat:0,other:0};let cntT=0;
+function bump(k){CNT[k]++;if(!cntT)cntT=setTimeout(()=>{cntT=0;$('counts').textContent='Получено из эфира: лайков '+CNT.like+', подарков '+CNT.gift+', комментариев '+CNT.chat+', других событий '+CNT.other},500)}
 function handle(d){
   const list=Array.isArray(d)?d:Array.isArray(d.messages)?d.messages:[d];
   for(const m of list){
@@ -230,6 +233,7 @@ function handle(d){
     const x=m.data&&typeof m.data==='object'?m.data:m;
     const name=String(pick(x,'user.nickname','user.uniqueId','user.displayId','nickname','uniqueId')||'Зритель').slice(0,16);
     if($('showlog').checked)logLine(type+' '+name+(/gift/i.test(type)?' — '+(pick(x,'giftDetails.giftName','gift.name','giftName')||''):''));
+    bump(/gift/i.test(type)?'gift':/like/i.test(type)?'like':/chat|comment/i.test(type)?'chat':'other');
     if(/gift/i.test(type)){
       const gid=pick(x,'giftId','gift.id','giftDetails.id')||0;
       const gname=pick(x,'giftDetails.giftName','gift.name','giftName','giftDetails.name','extendedGiftInfo.name')||'Подарок';
@@ -363,7 +367,10 @@ function board(x,y,w,team){
     txt(fit(n,w-95*S,12*S),x+46*S,yy,12*S,'#fff','left',500);
     txt(String(v),x+w-10*S,yy,12*S,i?'#fff':'#ffd23f','right')});
 }
+let lastFrame=0,rafPending=false;
+function schedule(){if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;draw()})}}
 function draw(){
+  lastFrame=performance.now();
   const t=performance.now(),now=Date.now();
   tick();
   cx.setTransform(K,0,0,K,0,0);
@@ -421,10 +428,13 @@ function draw(){
       else txt('никого',bx+12*S,by+46*S,14*S,'#fff','left',500)}
     txt('Новый раунд через '+Math.max(0,Math.ceil((9000-(now-R.over))/1000))+' с',W/2,y0+hh-14*S,12*S,'#ffffffcc');
     cx.globalAlpha=1}
-  requestAnimationFrame(draw);
+  schedule();
 }
 for(const[n,t]of Object.entries(players).slice(-20))addRecent(n,t);
-requestAnimationFrame(draw);
+schedule();
+// keep drawing even when Chrome thinks the window is hidden (covered by LIVE Studio)
+try{const wb=new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'});const wk=new Worker(URL.createObjectURL(wb));wk.onmessage=()=>{if(performance.now()-lastFrame>90)draw()}}catch(e){}
+setInterval(()=>{if(performance.now()-lastFrame>90)draw()},100);
 }
 </script>
 </body>
