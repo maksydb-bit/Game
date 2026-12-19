@@ -80,7 +80,6 @@ html,body{margin:0;height:100%;background:#1b120c;color:#fff;font:16px/1.4 Rubik
 #conf{position:absolute;inset:0;z-index:9;pointer-events:none}
 /* настройки */
 #gear{position:fixed;left:50%;top:6px;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;font:800 20px Rubik,sans-serif;opacity:.3;z-index:20}
-#dot{position:fixed;left:calc(50% + 28px);top:10px;width:9px;height:9px;border-radius:50%;background:#777;z-index:21;opacity:.8}
 #panel{position:fixed;inset:auto 0 0 0;max-height:92%;overflow:auto;background:#2b2019;border-radius:18px 18px 0 0;padding:18px 16px 24px;transform:translateY(105%);transition:transform .25s;box-shadow:0 -10px 40px #0008;z-index:30;-webkit-user-select:text;user-select:text;max-width:640px;margin:0 auto}
 #panel.open{transform:none}
 #panel h2{margin:0 0 4px;font:800 22px Rubik,sans-serif}
@@ -117,7 +116,7 @@ button.go{background:#ffc93c;color:#2a1d00}
   <div id="flash"></div>
   <canvas id="conf" width="400" height="711"></canvas>
 </div>
-<button id="gear" aria-label="Настройки">⚙</button><div id="dot" title="Связь с эфиром"></div>
+<button id="gear" aria-label="Настройки">⚙</button>
 
 <div id="panel">
   <h2>Принтер эфира</h2>
@@ -126,7 +125,7 @@ button.go{background:#ffc93c;color:#2a1d00}
   <label for="key">Ключ Euler Stream</label><input id="key" type="password" autocomplete="off">
   <div class="btns"><button class="b go" id="connect">Подключиться к эфиру</button><button class="b" id="disconnect">Отключиться</button></div>
   <div id="status">Не подключено.</div>
-  <div id="counts"></div><div id="diag" style="font-size:13px;color:#ffd58a;margin-top:4px"></div><p style="font-size:13px">Если не печатает: закройте все другие вкладки с играми (они занимают тот же ключ), проверьте, что эфир уже идёт, и нажмите «Подключиться».</p>
+  <div id="counts"></div>
 
   <h3>Проверка без эфира</h3>
   <p>Тестовые карточки нигде не сохраняются. Перед эфиром нажмите «Очистить лист».</p>
@@ -276,32 +275,25 @@ function anim(){cx.clearRect(0,0,400,711);parts=parts.filter(p=>p.life<160&&p.y<
   if(parts.length)requestAnimationFrame(anim);else{animOn=false;cx.clearRect(0,0,400,711)}}
 
 /* ---------- подключение Euler Stream ---------- */
-let ws=null,want=false,retry=null,streaks={},lastMsg=0,curNick='',curKey='';
-function dot(c){$('dot').style.background=c}
-const CLOSE={4401:'Неверный ключ Euler Stream. Проверьте ключ.',4403:'У ключа нет доступа. Проверьте тариф в Euler Stream.',4404:'Эфир ещё не начат. Повторю попытку через 20 секунд…',4005:'Эфир закончился.',4429:'Слишком много подключений с этим ключом или исчерпан лимит. Закройте другие вкладки с играми (стенка, угадайка) и подождите пару минут.',4400:'Неверный ник. Проверьте написание.',4555:'Время соединения истекло, переподключаюсь…',4006:'Долго не было событий, переподключаюсь…'};
+let ws=null,want=false,retry=null,streaks={};
+const CLOSE={4401:'Неверный ключ Euler Stream. Проверьте ключ.',4403:'У ключа нет доступа. Проверьте тариф в Euler Stream.',4404:'Эфир ещё не начат. Повторю попытку через 20 секунд…',4005:'Эфир закончился.',4429:'Слишком много подключений с этим ключом. Закройте игру на других устройствах.',4400:'Неверный ник. Проверьте написание.',4555:'Время соединения истекло, переподключаюсь…',4006:'Долго не было событий, переподключаюсь…'};
 const setStatus=t=>$('status').textContent=t;
 function logLine(t){const l=$('log');l.textContent=(t+'\n'+l.textContent).slice(0,4000)}
 function connect(){const nick=$('nick').value.trim().replace(/^@/,''),key=$('key').value.trim();
   if(!nick){setStatus('Введите ник в TikTok.');return}if(!key){setStatus('Вставьте ключ Euler Stream.');return}
   S.set('nick',nick);S.set('key',key);want=true;open(nick,key)}
-function open(nick,key){curNick=nick;curKey=key;lastMsg=Date.now();clearTimeout(retry);dot('#f5b400');if(ws)try{ws.onclose=null;ws.close()}catch(e){}
+function open(nick,key){clearTimeout(retry);if(ws)try{ws.onclose=null;ws.close()}catch(e){}
   setStatus('Подключаюсь к эфиру @'+nick+'…');
   try{ws=new WebSocket('wss://ws.eulerstream.com?uniqueId='+encodeURIComponent(nick)+'&apiKey='+encodeURIComponent(key))}catch(e){setStatus('Не удалось открыть соединение: '+e.message);return}
-  ws.onopen=()=>{lastMsg=Date.now();dot('#2ecc71');setStatus('Подключено к @'+nick+'. Принтер слушает эфир.')};
-  ws.onmessage=ev=>{lastMsg=Date.now();dot('#2ecc71');if(typeof ev.data!=='string')return;let d;try{d=JSON.parse(ev.data)}catch(e){return}handle(d)};
+  ws.onopen=()=>setStatus('Подключено к @'+nick+'. Принтер слушает эфир.');
+  ws.onmessage=ev=>{if(typeof ev.data!=='string')return;let d;try{d=JSON.parse(ev.data)}catch(e){return}handle(d)};
   ws.onerror=()=>logLine('ошибка соединения');
-  ws.onclose=ev=>{dot('#e74c3c');const m=CLOSE[ev.code]||(ev.code===1006?'Не удалось связаться с Euler Stream. Откройте игру по своей ссылке GitHub в Chrome.':'Соединение закрыто (код '+ev.code+(ev.reason?', '+ev.reason:'')+').');logLine('закрыто: код '+ev.code+' '+(ev.reason||''));
+  ws.onclose=ev=>{const m=CLOSE[ev.code]||(ev.code===1006?'Не удалось связаться с Euler Stream. Откройте игру по своей ссылке GitHub в Chrome.':'Соединение закрыто (код '+ev.code+').');
     if(!want){setStatus('Отключено.');return}
     if(ev.code===4401||ev.code===4403||ev.code===4400){setStatus(m);want=false;return}
-    const w=ev.code===4404||ev.code===4005?20000:5000;setStatus(m+(ev.code===4404?'':' Переподключение через '+w/1000+' с.'));
+    const w=ev.code===4404?20000:5000;setStatus(m+(ev.code===4404?'':' Переподключение через '+w/1000+' с.'));
     retry=setTimeout(()=>want&&open(nick,key),w)}}
-function disconnect(){want=false;dot('#777');clearTimeout(retry);if(ws)try{ws.close()}catch(e){}setStatus('Отключено.')}
-setInterval(()=>{if(!$('panel').classList.contains('open'))return;const st=!ws?'нет':['подключаюсь','открыто','закрывается','закрыто'][ws.readyState];$('diag').textContent='Соединение: '+st+'. Последнее сообщение от эфира: '+(lastMsg?Math.round((Date.now()-lastMsg)/1000)+' с назад':'ещё не было')+'.'},1000);
-// сторож: если 2 мин нет ни одного сообщения или сокет закрылся молча — переподключиться
-setInterval(()=>{if(!want||!curNick)return;const dead=!ws||ws.readyState>1;const quiet=Date.now()-lastMsg>120000;
-  if(dead||quiet){logLine('сторож: переподключаюсь ('+(dead?'сокет закрыт':'тишина 2 мин')+')');setStatus('Связь пропала, переподключаюсь…');open(curNick,curKey)}},10000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&want&&curNick&&(!ws||ws.readyState>1))open(curNick,curKey)});
-addEventListener('online',()=>{if(want&&curNick)open(curNick,curKey)});
+function disconnect(){want=false;clearTimeout(retry);if(ws)try{ws.close()}catch(e){}setStatus('Отключено.')}
 const pick=(o,...ps)=>{for(const p of ps){let v=o;for(const k of p.split('.')){if(v==null)break;v=v[k]}if(v!=null&&v!=='')return v}};
 const CNT={like:0,gift:0,chat:0,social:0};let cntT=0;
 function bump(k){if(k in CNT)CNT[k]++;if(!cntT)cntT=setTimeout(()=>{cntT=0;$('counts').textContent=`Получено из эфира: комментариев ${CNT.chat}, подарков ${CNT.gift}, лайков ${CNT.like}, подписок и репостов ${CNT.social}. Напечатано всего: ${serial}`},500)}
@@ -352,12 +344,8 @@ $('showlog').onchange=e=>$('log').style.display=e.target.checked?'block':'none';
 $('connect').onclick=()=>{ac();connect()};$('disconnect').onclick=disconnect;
 $('gear').onclick=()=>$('panel').classList.add('open');$('close').onclick=()=>$('panel').classList.remove('open');
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='Escape')$('panel').classList.toggle('open')});
-const QS=new URLSearchParams(location.search),qNick=(QS.get('nick')||'').replace(/^@/,'').trim(),qKey=(QS.get('key')||'').trim();
-$('nick').value=qNick||S.get('nick',old('nick'));$('key').value=qKey||S.get('key',old('key'));
-if(qNick&&qKey){$('gear').style.display='none';$('dot').style.opacity=.35;try{ac()}catch(e){}}
-if(QS.get('title')){C.title=QS.get('title');$('ttl').value=C.title;applyLegend()}
-if(QS.get('demo')){$('panel').classList.remove('open');$('auto').checked=true;$('auto').onchange({target:$('auto')})}
-if($('nick').value&&$('key').value){want=true;open($('nick').value,$('key').value)}else if(!QS.get('demo'))$('panel').classList.add('open');
+$('nick').value=S.get('nick',old('nick'));$('key').value=S.get('key',old('key'));
+if($('nick').value&&$('key').value){want=true;open($('nick').value,$('key').value)}else $('panel').classList.add('open');
 car.style.top=CAR_HOME+'px';
 let lock=null;async function wake(){try{if('wakeLock'in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>lock=null}}catch(e){}}
 addEventListener('pointerdown',wake);
