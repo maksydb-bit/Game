@@ -179,7 +179,10 @@ button.go{background:#ffc93c;color:#2a1d00}
   <label for="ttl">Надпись сверху</label><input id="ttl" type="text">
   <label class="ck"><input type="checkbox" id="keep">Сохранять пропорции (иначе растянуть на всё окно)</label>
   <label class="ck"><input type="checkbox" id="snd">Звук принтера</label>
-  <label class="ck"><input type="checkbox" id="voice">Голос «Спасибо, ник!» за подарки</label>
+  <label class="ck"><input type="checkbox" id="voice">Голос: благодарить за подарки «Спасибо, ник, за розу!»</label>
+  <label class="ck"><input type="checkbox" id="vChat">Голос: «Привет, ник!» новому зрителю в чате (не чаще раза в 20 с)</label>
+  <label class="ck"><input type="checkbox" id="vLike">Голос: «спасибо за лайки» (человеку раз в 10 мин, всем не чаще раза в минуту)</label>
+  <label class="ck"><input type="checkbox" id="vFol">Голос: спасибо за подписку и репост</label>
   <label class="ck"><input type="checkbox" id="fameOn">Стена славы (3 лучших дарителя за день)</label>
   <button class="b" id="fameClr" style="width:100%;margin-top:6px">Очистить стену славы</button>
   <p>Звук включится после первого клика по странице.</p>
@@ -210,7 +213,7 @@ button.go{background:#ffc93c;color:#2a1d00}
 const $=i=>document.getElementById(i);
 const S={get(k,d){try{const v=localStorage.getItem('pr_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('pr_'+k,JSON.stringify(v))}catch(e){}}};
 const old=k=>{try{const v=localStorage.getItem('ss_'+k);return v==null?'':JSON.parse(v)}catch(e){return ''}};
-const C={title:S.get('title','Мой эфир стал принтером'),keep:S.get('keep',false),snd:S.get('snd',true),tG:S.get('tG',1),tP:S.get('tP',10),tL:S.get('tL',50),showDia:S.get('showDia',false),cdC:S.get('cdC',15),cdL:S.get('cdL',10),nL:S.get('nL',20),likes:S.get('likes',true),txt:S.get('txt',true),voice:S.get('voice',true),fameOn:S.get('fameOn',true)};
+const C={title:S.get('title','Мой эфир стал принтером'),keep:S.get('keep',false),snd:S.get('snd',true),tG:S.get('tG',1),tP:S.get('tP',10),tL:S.get('tL',50),showDia:S.get('showDia',false),cdC:S.get('cdC',15),cdL:S.get('cdL',10),nL:S.get('nL',20),likes:S.get('likes',true),txt:S.get('txt',true),voice:S.get('voice',true),vChat:S.get('vChat',true),vLike:S.get('vLike',true),vFol:S.get('vFol',true),vvol:S.get('vvol',1),fameOn:S.get('fameOn',true)};
 let serial=S.get('serial',0);
 
 /* ---------- масштаб ---------- */
@@ -256,12 +259,12 @@ function push(ev){
 function nextEv(){if(!Q.length)return null;let best=0;for(let i=1;i<Q.length;i++)if(PRI[Q[i].tier]>PRI[Q[best].tier])best=i;return Q.splice(best,1)[0]}
 function updQ(){$('queue').textContent='🖨️ '+Q.length+' в очереди'}
 
-function onChat(u,t){lastSeen[u.name]=t;const now=Date.now();if(now-(lastC[u.name]||0)<C.cdC*1000)return;lastC[u.name]=now;
+function onChat(u,t){if(C.vChat&&!greeted[u.name]&&!u.test){greeted[u.name]=1;sayV('chat','Привет, '+spk(u.name)+'!')}lastSeen[u.name]=t;const now=Date.now();if(now-(lastC[u.name]||0)<C.cdC*1000)return;lastC[u.name]=now;
   if(Q.some(e=>e.u.name===u.name&&e.tier==='normal'))return;
   push({kind:'chat',u,text:C.txt?'“'+clean(t)+'”':'Написал в чат 💬',tier:'normal'})}
-function onFollow(u){if(Q.some(e=>e.u.name===u.name&&e.kind==='follow'))return;push({kind:'follow',u,text:'Добро пожаловать в семью!',tier:'normal'})}
-function onShare(u){const now=Date.now();if(now-(lastL['s'+u.name]||0)<120000)return;lastL['s'+u.name]=now;push({kind:'share',u,text:'Спасибо за репост!',tier:'normal'})}
-function onLike(u,n){if(!C.likes)return;likeAcc[u.name]=(likeAcc[u.name]||0)+n;const now=Date.now();
+function onFollow(u){if(C.vFol&&!greeted['f'+u.name]){greeted['f'+u.name]=1;sayV('follow',spk(u.name)+', спасибо за подписку!')}if(Q.some(e=>e.u.name===u.name&&e.kind==='follow'))return;push({kind:'follow',u,text:'Добро пожаловать в семью!',tier:'normal'})}
+function onShare(u){if(C.vFol&&!greeted['s'+u.name]){greeted['s'+u.name]=1;sayV('share','Спасибо за репост, '+spk(u.name)+'!')}const now=Date.now();if(now-(lastL['s'+u.name]||0)<120000)return;lastL['s'+u.name]=now;push({kind:'share',u,text:'Спасибо за репост!',tier:'normal'})}
+function onLike(u,n){if(C.vLike&&Date.now()-(likedV[u.name]||0)>600000){likedV[u.name]=Date.now();sayV('like',spk(u.name)+', спасибо за лайки!')}if(!C.likes)return;likeAcc[u.name]=(likeAcc[u.name]||0)+n;const now=Date.now();
   if(likeAcc[u.name]>=C.nL&&now-(lastL[u.name]||0)>=C.cdL*60000&&Q.filter(e=>e.tier==='normal').length<6){lastL[u.name]=now;const k=likeAcc[u.name];likeAcc[u.name]=0;push({kind:'like',u,text:'Поставил лайки ❤️ ×'+k,tier:'normal'})}}
 function onGift(u,gname,dia,n){const a=giftAcc[u.name]||(giftAcc[u.name]={u,dia:0,gifts:{},tm:null});a.u=u;a.dia+=dia*n;a.gifts[gname]=(a.gifts[gname]||0)+n;
   if(a.tm)a.tm.f=()=>{};const t={at:performance.now()+3000,f:()=>{delete giftAcc[u.name];
@@ -286,13 +289,26 @@ function renderFame(){const el=$('fame');$('fameT').style.display=el.style.displ
   if(lastTop.length&&top[0]&&top[0]!==lastTop[0])sGold();lastTop=top}
 
 /* ---------- большое спасибо ---------- */
-function say(t){if(!C.voice||!('speechSynthesis'in window))return;try{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';const v=speechSynthesis.getVoices().filter(v=>/^ru/i.test(v.lang));if(v.length)u.voice=v.find(x=>/google|natural|online/i.test(x.name))||v[0];u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+/* голосовой помощник: очередь, приоритеты, ограничения частоты */
+const VQ=[];let vBusy=false,vLast={chat:0,like:0,follow:0,share:0};const greeted={},likedV={};
+const GN={rose:'розу','tiktok':'тикток','finger heart':'сердечко','heart me':'сердечко','hand hearts':'сердечки','ice cream cone':'мороженое',doughnut:'пончик',perfume:'духи','gg':'GG','love you':'признание','hat and mustache':'шляпу',hat:'шляпу',mic:'микрофон','galaxy':'галактику','lion':'льва','universe':'вселенную',corgi:'корги','money gun':'денежную пушку','hearts':'сердечки','heart':'сердечко','flame heart':'пламя','fire':'огонь',rosa:'розу',confetti:'конфетти','sunglasses':'очки','swan':'лебедя','train':'поезд','gift box':'подарок'};
+function giftRu(g){const k=String(g||'').toLowerCase().replace(/ ×\d+/,'').split(',')[0].trim();return GN[k]||(/[а-яё]/i.test(k)?k:'подарок')}
+const spk=n=>String(n).replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim().slice(0,20)||'друг';
+function sayV(kind,text){if(!C.voice||!('speechSynthesis'in window))return;const now=Date.now();
+  const gap={chat:20000,like:60000,follow:8000,share:15000}[kind];
+  if(gap){if(now-vLast[kind]<gap)return;if(VQ.length>=2)return;vLast[kind]=now}
+  if(kind==='gift')VQ.unshift(text);else VQ.push(text);if(VQ.length>4)VQ.length=4;speakNext()}
+function speakNext(){if(vBusy||!VQ.length)return;vBusy=true;const t=VQ.shift();
+  try{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';const v=speechSynthesis.getVoices().filter(v=>/^ru/i.test(v.lang));if(v.length)u.voice=v.find(x=>/google|natural|online/i.test(x.name))||v[0];u.rate=1.05;u.volume=C.vvol;
+    let done=false;const fin=()=>{if(done)return;done=true;vBusy=false;timers.push({at:performance.now()+600,f:speakNext})};u.onend=fin;u.onerror=fin;timers.push({at:performance.now()+9000,f:fin});speechSynthesis.speak(u)}catch(e){vBusy=false}}
+function say(t){sayV('gift',t)}
+if('speechSynthesis'in window)try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
 async function thanks(ev){const t=$('thx'),u=ev.u;const L=esc((u.name.match(/[\p{L}\p{N}]/u)||['?'])[0].toUpperCase());
   $('thxA').innerHTML=L+(u.pic?`<img src="${esc(u.pic)}" referrerpolicy="no-referrer" alt="" onerror="this.remove()">`:'');
   $('thxT').textContent=ev.tier==='leg'?'ЛЕГЕНДА!':ev.tier==='page'?'ВОТ ЭТО ДА!':'СПАСИБО!';$('thxN').textContent=u.name;$('thxG').textContent='🎁 '+(ev.gift||'подарок');
   t.classList.toggle('leg',ev.tier==='leg');t.classList.add('on');document.querySelectorAll('#cats .cat').forEach(c=>{c.classList.remove('hop');void c.getBBox();c.classList.add('hop')});
   if(ev.tier==='leg'){sLeg();flash();confetti(200)}else if(ev.tier==='page'){sLeg();confetti(120)}else{sGold();confetti(50)}
-  say('Спасибо, '+u.name.replace(/[^\p{L}\p{N} ]/gu,' ')+'!');
+  say('Спасибо, '+spk(u.name)+', за '+giftRu(ev.gift)+'!');
   await wait(ev.tier==='leg'?6000:ev.tier==='page'?4000:2400);t.classList.remove('on');await wait(350)}
 
 /* ---------- печать ---------- */
@@ -414,7 +430,7 @@ $('clear').onclick=()=>{for(const k in fame)if(fame[k].test)delete fame[k];rende
 function applyLegend(){const d=C.showDia;$('sGold').textContent=d?C.tG+'💎+':'★';$('sPage').textContent=d?C.tP+'💎+':'★★';$('sLeg').textContent=d?C.tL+'💎+':'★★★';$('title').textContent=C.title}
 const bindCk=(id,k,f)=>{$(id).checked=C[k];$(id).onchange=e=>{C[k]=e.target.checked;S.set(k,C[k]);f&&f()}};
 const bindNum=(id,k,min)=>{$(id).value=C[k];$(id).onchange=e=>{C[k]=Math.max(min,+e.target.value||min);e.target.value=C[k];S.set(k,C[k]);applyLegend()}};
-bindCk('voice','voice');bindCk('fameOn','fameOn',renderFame);$('fameClr').onclick=()=>{fame={};saveFame();renderFame()};bindCk('keep','keep',fit);bindCk('snd','snd');bindCk('showDia','showDia',applyLegend);bindCk('likes','likes');bindCk('txt','txt');
+bindCk('voice','voice');bindCk('vChat','vChat');bindCk('vLike','vLike');bindCk('vFol','vFol');bindCk('fameOn','fameOn',renderFame);$('fameClr').onclick=()=>{fame={};saveFame();renderFame()};bindCk('keep','keep',fit);bindCk('snd','snd');bindCk('showDia','showDia',applyLegend);bindCk('likes','likes');bindCk('txt','txt');
 bindNum('tG','tG',1);bindNum('tP','tP',1);bindNum('tL','tL',1);bindNum('cdC','cdC',0);bindNum('cdL','cdL',1);bindNum('nL','nL',1);
 $('ttl').value=C.title;$('ttl').oninput=e=>{C.title=e.target.value;S.set('title',C.title);applyLegend()};
 applyLegend();renderFame();
@@ -425,6 +441,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='
 var DBG=null;const QS=new URLSearchParams(location.search),qNick=(QS.get('nick')||'').replace(/^@/,'').trim(),qKey=(QS.get('key')||'').trim();
 $('nick').value=qNick||S.get('nick',old('nick'));$('key').value=qKey||S.get('key',old('key'));
 if(qNick&&qKey){$('gear').style.display='none';$('dot').style.opacity=.35;try{ac()}catch(e){}}
+const qb=k=>QS.get(k);if(qb('voice')==='0')C.voice=false;if(qb('vchat')==='0')C.vChat=false;if(qb('vlike')==='0')C.vLike=false;if(qb('vfol')==='0')C.vFol=false;if(qb('vol'))C.vvol=Math.max(0,Math.min(1,+qb('vol')/100||1));
 if(QS.get('title')){C.title=QS.get('title');$('ttl').value=C.title;applyLegend()}
 if(QS.get('debug')){DBG=document.createElement('div');DBG.style.cssText='position:absolute;left:4px;right:4px;bottom:4px;z-index:40;background:#000c;color:#7f7;font:11px monospace;padding:4px;border-radius:6px';DBG.textContent='debug: жду событий';stage.appendChild(DBG)}
 if(QS.get('demo')){$('panel').classList.remove('open');$('auto').checked=true;$('auto').onchange({target:$('auto')})}
