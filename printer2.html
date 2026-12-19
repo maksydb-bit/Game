@@ -180,6 +180,7 @@ button.go{background:#ffc93c;color:#2a1d00}
   <label class="ck"><input type="checkbox" id="keep">Сохранять пропорции (иначе растянуть на всё окно)</label>
   <label class="ck"><input type="checkbox" id="snd">Звук принтера</label>
   <label class="ck"><input type="checkbox" id="voice">Голос: благодарить за подарки «Спасибо, ник, за розу!»</label>
+  <button class="b" id="vTest" style="width:100%;margin-top:6px">Проверить голос</button>
   <label class="ck"><input type="checkbox" id="vChat">Голос: «Привет, ник!» новому зрителю в чате (не чаще раза в 20 с)</label>
   <label class="ck"><input type="checkbox" id="vLike">Голос: «спасибо за лайки» (человеку раз в 10 мин, всем не чаще раза в минуту)</label>
   <label class="ck"><input type="checkbox" id="vFol">Голос: спасибо за подписку и репост</label>
@@ -213,7 +214,7 @@ button.go{background:#ffc93c;color:#2a1d00}
 const $=i=>document.getElementById(i);
 const S={get(k,d){try{const v=localStorage.getItem('pr_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('pr_'+k,JSON.stringify(v))}catch(e){}}};
 const old=k=>{try{const v=localStorage.getItem('ss_'+k);return v==null?'':JSON.parse(v)}catch(e){return ''}};
-const C={title:S.get('title','Мой эфир стал принтером'),keep:S.get('keep',false),snd:S.get('snd',true),tG:S.get('tG',1),tP:S.get('tP',10),tL:S.get('tL',50),showDia:S.get('showDia',false),cdC:S.get('cdC',15),cdL:S.get('cdL',10),nL:S.get('nL',20),likes:S.get('likes',true),txt:S.get('txt',true),voice:S.get('voice',true),vChat:S.get('vChat',true),vLike:S.get('vLike',true),vFol:S.get('vFol',true),vvol:S.get('vvol',1),fameOn:S.get('fameOn',true)};
+const C={title:S.get('title','Мой эфир стал принтером'),keep:S.get('keep',false),snd:S.get('snd',true),tG:S.get('tG',1),tP:S.get('tP',10),tL:S.get('tL',50),showDia:S.get('showDia',false),cdC:S.get('cdC',15),cdL:S.get('cdL',10),nL:S.get('nL',20),likes:S.get('likes',true),txt:S.get('txt',true),voice:S.get('voice',true),vChat:S.get('vChat',true),vLike:S.get('vLike',true),vFol:S.get('vFol',true),vvol:S.get('vvol',1),tts:S.get('tts','auto'),fameOn:S.get('fameOn',true)};
 let serial=S.get('serial',0);
 
 /* ---------- масштаб ---------- */
@@ -294,13 +295,20 @@ const VQ=[];let vBusy=false,vLast={chat:0,like:0,follow:0,share:0};const greeted
 const GN={rose:'розу','tiktok':'тикток','finger heart':'сердечко','heart me':'сердечко','hand hearts':'сердечки','ice cream cone':'мороженое',doughnut:'пончик',perfume:'духи','gg':'GG','love you':'признание','hat and mustache':'шляпу',hat:'шляпу',mic:'микрофон','galaxy':'галактику','lion':'льва','universe':'вселенную',corgi:'корги','money gun':'денежную пушку','hearts':'сердечки','heart':'сердечко','flame heart':'пламя','fire':'огонь',rosa:'розу',confetti:'конфетти','sunglasses':'очки','swan':'лебедя','train':'поезд','gift box':'подарок'};
 function giftRu(g){const k=String(g||'').toLowerCase().replace(/ ×\d+/,'').split(',')[0].trim();return GN[k]||(/[а-яё]/i.test(k)?k:'подарок')}
 const spk=n=>String(n).replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim().slice(0,20)||'друг';
-function sayV(kind,text){if(!C.voice||!('speechSynthesis'in window))return;const now=Date.now();
+function sayV(kind,text){if(!C.voice)return;const now=Date.now();
   const gap={chat:20000,like:60000,follow:8000,share:15000}[kind];
   if(gap){if(now-vLast[kind]<gap)return;if(VQ.length>=2)return;vLast[kind]=now}
   if(kind==='gift')VQ.unshift(text);else VQ.push(text);if(VQ.length>4)VQ.length=4;speakNext()}
+function ruVoices(){try{return 'speechSynthesis'in window?speechSynthesis.getVoices().filter(v=>/^ru/i.test(v.lang)):[]}catch(e){return []}}
+let TTS=null;
 function speakNext(){if(vBusy||!VQ.length)return;vBusy=true;const t=VQ.shift();
-  try{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';const v=speechSynthesis.getVoices().filter(v=>/^ru/i.test(v.lang));if(v.length)u.voice=v.find(x=>/google|natural|online/i.test(x.name))||v[0];u.rate=1.05;u.volume=C.vvol;
-    let done=false;const fin=()=>{if(done)return;done=true;vBusy=false;timers.push({at:performance.now()+600,f:speakNext})};u.onend=fin;u.onerror=fin;timers.push({at:performance.now()+9000,f:fin});speechSynthesis.speak(u)}catch(e){vBusy=false}}
+  let done=false;const fin=()=>{if(done)return;done=true;vBusy=false;timers.push({at:performance.now()+500,f:speakNext})};timers.push({at:performance.now()+10000,f:fin});
+  const vs=ruVoices();const useNet=C.tts==='net'||(C.tts!=='sys'&&!vs.length);
+  if(useNet){ // интернет-озвучка: работает там, где у браузера нет русского голоса (встроенный браузер Studio)
+    try{if(!TTS)TTS=new Audio();TTS.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q='+encodeURIComponent(t.slice(0,190));TTS.volume=C.vvol;TTS.onended=fin;TTS.onerror=()=>{logLine('озвучка не загрузилась');fin()};const pr=TTS.play();if(pr&&pr.catch)pr.catch(e=>{logLine('звук заблокирован: '+e.message);fin()})}catch(e){fin()}
+    return}
+  try{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';u.voice=vs.find(x=>/google|natural|online/i.test(x.name))||vs[0];u.rate=1.05;u.volume=C.vvol;let st=false;u.onstart=()=>st=true;u.onend=fin;u.onerror=()=>{C.tts='net';VQ.unshift(t);fin()};speechSynthesis.speak(u);
+    timers.push({at:performance.now()+2000,f:()=>{if(!st&&!done){try{speechSynthesis.cancel()}catch(e){}C.tts='net';logLine('системный голос молчит, перехожу на интернет-озвучку');VQ.unshift(t);fin()}}})}catch(e){C.tts='net';fin()}}
 function say(t){sayV('gift',t)}
 if('speechSynthesis'in window)try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
 async function thanks(ev){const t=$('thx'),u=ev.u;const L=esc((u.name.match(/[\p{L}\p{N}]/u)||['?'])[0].toUpperCase());
@@ -389,7 +397,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&want&&cur
 addEventListener('online',()=>{if(want&&curNick)open(curNick,curKey)});
 const pick=(o,...ps)=>{for(const p of ps){let v=o;for(const k of p.split('.')){if(v==null)break;v=v[k]}if(v!=null&&v!=='')return v}};
 const CNT={like:0,gift:0,chat:0,social:0};let lastEvent=Date.now();let cntT=0;
-function bump(k){if(k in CNT)CNT[k]++;lastEvent=Date.now();if(DBG)DBG.textContent='связь: '+(ws&&ws.readyState===1?'есть':'нет')+' · комм '+CNT.chat+' · подарки '+CNT.gift+' · лайки '+CNT.like+' · подп/реп '+CNT.social;if(!cntT)cntT=setTimeout(()=>{cntT=0;$('counts').textContent=`Получено из эфира: комментариев ${CNT.chat}, подарков ${CNT.gift}, лайков ${CNT.like}, подписок и репостов ${CNT.social}. Напечатано всего: ${serial}`},500)}
+function bump(k){if(k in CNT)CNT[k]++;lastEvent=Date.now();if(DBG)DBG.textContent='голос: '+(C.tts==='net'||(C.tts!=='sys'&&!ruVoices().length)?'интернет':'система')+' · связь: '+(ws&&ws.readyState===1?'есть':'нет')+' · комм '+CNT.chat+' · подарки '+CNT.gift+' · лайки '+CNT.like+' · подп/реп '+CNT.social;if(!cntT)cntT=setTimeout(()=>{cntT=0;$('counts').textContent=`Получено из эфира: комментариев ${CNT.chat}, подарков ${CNT.gift}, лайков ${CNT.like}, подписок и репостов ${CNT.social}. Напечатано всего: ${serial}`},500)}
 function userOf(x){const name=String(pick(x,'user.nickname','user.uniqueId','fromUser.nickname','fromUser.uniqueId','nickname','uniqueId')||'Зритель').slice(0,22);
   const id=String(pick(x,'user.uniqueId','user.displayId','fromUser.uniqueId','uniqueId')||'').slice(0,24);
   let pic=pick(x,'user.profilePictureUrl','user.profilePicture.url.0','user.profilePicture.urls.0','user.profilePicture.urlList.0','user.avatarThumb.urlList.0','user.avatarThumb.url.0','profilePictureUrl');
@@ -430,7 +438,7 @@ $('clear').onclick=()=>{for(const k in fame)if(fame[k].test)delete fame[k];rende
 function applyLegend(){const d=C.showDia;$('sGold').textContent=d?C.tG+'💎+':'★';$('sPage').textContent=d?C.tP+'💎+':'★★';$('sLeg').textContent=d?C.tL+'💎+':'★★★';$('title').textContent=C.title}
 const bindCk=(id,k,f)=>{$(id).checked=C[k];$(id).onchange=e=>{C[k]=e.target.checked;S.set(k,C[k]);f&&f()}};
 const bindNum=(id,k,min)=>{$(id).value=C[k];$(id).onchange=e=>{C[k]=Math.max(min,+e.target.value||min);e.target.value=C[k];S.set(k,C[k]);applyLegend()}};
-bindCk('voice','voice');bindCk('vChat','vChat');bindCk('vLike','vLike');bindCk('vFol','vFol');bindCk('fameOn','fameOn',renderFame);$('fameClr').onclick=()=>{fame={};saveFame();renderFame()};bindCk('keep','keep',fit);bindCk('snd','snd');bindCk('showDia','showDia',applyLegend);bindCk('likes','likes');bindCk('txt','txt');
+bindCk('voice','voice');$('vTest').onclick=()=>{ac();say('Проверка голоса. Спасибо, бос, за розу!')};bindCk('vChat','vChat');bindCk('vLike','vLike');bindCk('vFol','vFol');bindCk('fameOn','fameOn',renderFame);$('fameClr').onclick=()=>{fame={};saveFame();renderFame()};bindCk('keep','keep',fit);bindCk('snd','snd');bindCk('showDia','showDia',applyLegend);bindCk('likes','likes');bindCk('txt','txt');
 bindNum('tG','tG',1);bindNum('tP','tP',1);bindNum('tL','tL',1);bindNum('cdC','cdC',0);bindNum('cdL','cdL',1);bindNum('nL','nL',1);
 $('ttl').value=C.title;$('ttl').oninput=e=>{C.title=e.target.value;S.set('title',C.title);applyLegend()};
 applyLegend();renderFame();
@@ -441,7 +449,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='
 var DBG=null;const QS=new URLSearchParams(location.search),qNick=(QS.get('nick')||'').replace(/^@/,'').trim(),qKey=(QS.get('key')||'').trim();
 $('nick').value=qNick||S.get('nick',old('nick'));$('key').value=qKey||S.get('key',old('key'));
 if(qNick&&qKey){$('gear').style.display='none';$('dot').style.opacity=.35;try{ac()}catch(e){}}
-const qb=k=>QS.get(k);if(qb('voice')==='0')C.voice=false;if(qb('vchat')==='0')C.vChat=false;if(qb('vlike')==='0')C.vLike=false;if(qb('vfol')==='0')C.vFol=false;if(qb('vol'))C.vvol=Math.max(0,Math.min(1,+qb('vol')/100||1));
+const qb=k=>QS.get(k);if(qb('voice')==='0')C.voice=false;if(qb('vchat')==='0')C.vChat=false;if(qb('vlike')==='0')C.vLike=false;if(qb('vfol')==='0')C.vFol=false;if(qb('tts'))C.tts=qb('tts');if(qb('vol'))C.vvol=Math.max(0,Math.min(1,+qb('vol')/100||1));
 if(QS.get('title')){C.title=QS.get('title');$('ttl').value=C.title;applyLegend()}
 if(QS.get('debug')){DBG=document.createElement('div');DBG.style.cssText='position:absolute;left:4px;right:4px;bottom:4px;z-index:40;background:#000c;color:#7f7;font:11px monospace;padding:4px;border-radius:6px';DBG.textContent='debug: жду событий';stage.appendChild(DBG)}
 if(QS.get('demo')){$('panel').classList.remove('open');$('auto').checked=true;$('auto').onchange({target:$('auto')})}
