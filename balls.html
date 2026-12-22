@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Битва шариков</title>
 <meta name="claude:search" content="Игра для TikTok LIVE: зрители попадают на круглую арену шариками со своей аватаркой и ником, сталкиваются и выбивают друг друга, последний побеждает. Бегущая лента показывает, что даёт каждый подарок. Королевская битва, марблы, интерактивный эфир.">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1a0b3d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
@@ -39,7 +40,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #3ce0ff;outline-offse
 <button id="gear" aria-label="Настройки">⚙</button><div id="dot" title="Связь с эфиром"></div><div id="dbg"></div>
 <div id="panel">
   <h2>Битва шариков</h2>
-  <p>Зритель пишет комментарий или ставит лайк, и его шарик падает на арену. Дерутся шарики сами. Подарки усиливают шарик.</p>
+  <p>Зритель ставит лайк или пишет комментарий, и его шарик сразу падает на арену. Дерутся шарики сами. Подарки усиливают шарик.</p>
   <label for="nick">Ваш ник в TikTok (без @)</label><input id="nick" type="text" autocomplete="off">
   <label for="key">Ключ Euler Stream</label><input id="key" type="password" autocomplete="off">
   <div class="btns"><button class="b go" id="connect">Подключиться к эфиру</button><button class="b" id="disconnect">Отключиться</button></div>
@@ -57,9 +58,12 @@ button:focus-visible,input:focus-visible{outline:3px solid #3ce0ff;outline-offse
   <h3>Бой</h3>
   <div class="grid">
     <div><label for="round">Бой до сужения арены, секунд</label><input id="round" type="number" min="20" max="600"></div>
-    <div><label for="bots">Минимум шариков (добавим ботов)</label><input id="bots" type="number" min="0" max="20"></div>
+    <div><label for="bots">Максимум ботов (при 4 и больше зрителях их нет)</label><input id="bots" type="number" min="0" max="20"></div>
     <div><label for="max">Максимум шариков на арене</label><input id="max" type="number" min="6" max="50"></div>
   </div>
+
+  <label for="idle">Убирать шарик, если зритель молчит, секунд (0: не убирать)</label><input id="idle" type="number" min="0" max="600">
+  <label class="ck"><input type="checkbox" id="again">Возвращать в новый раунд самому всех, кто был активен последние 5 минут (иначе каждый раунд нужен новый комментарий, лайк или подарок)</label>
 
   <h3>Подарки</h3>
   <p>Эффект зависит от суммы алмазов: подарки одного зрителя подряд складываются. Названия нужны только для ленты на экране.</p>
@@ -71,14 +75,17 @@ button:focus-visible,input:focus-visible{outline:3px solid #3ce0ff;outline-offse
     <div><label for="t4">Гигант от, алмазов</label><input id="t4" type="number" min="1"></div>
     <div><label for="n4">Название в ленте</label><input id="n4" type="text"></div>
   </div>
-  <label class="ck"><input type="checkbox" id="gifts">Показывать названия подарков в ленте (выключите, если TikTok ругается: останутся только эффекты)</label>
+  <label class="ck"><input type="checkbox" id="rose">Показывать розу в бегущей ленте</label>
+  <label class="ck"><input type="checkbox" id="gifts">Показывать все подарки и их силу в бегущей ленте (TikTok ограничивает эфиры за постоянный список подарков на экране)</label>
 
   <h3>Экран и звук</h3>
   <label for="title">Надпись сверху</label><input id="title" type="text" maxlength="24">
+  <label class="ck"><input type="checkbox" id="cam">Нарисованная ведущая вверху экрана</label>
   <label class="ck"><input type="checkbox" id="keep">Сохранять пропорции (иначе растянуть на всё окно)</label>
   <label class="ck"><input type="checkbox" id="bub">Показывать комментарии над шариками (мат и ссылки скрываются)</label>
   <label class="ck"><input type="checkbox" id="snd">Звуки боя</label>
   <label class="ck"><input type="checkbox" id="voice">Голос: приветствия, спасибо за подарки, победитель</label>
+  <label class="ck"><input type="checkbox" id="host">Голос: объявляет раунды, комментирует бой и отвечает в чат</label>
   <div class="btns"><button class="b" id="vTest">Проверить голос</button><button class="b" id="clearTop">Очистить чемпионов</button></div>
   <label class="ck"><input type="checkbox" id="showlog">Показывать журнал событий</label>
   <div id="log"></div>
@@ -91,9 +98,10 @@ const $=i=>document.getElementById(i),TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(
 const S={get(k,d,p='bs_'){try{const v=localStorage.getItem(p+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bs_'+k,JSON.stringify(v))}catch(e){}}};
 const QS=new URLSearchParams(location.search);
 const C={};
-const DEF={title:'БИТВА ШАРИКОВ',round:75,bots:6,max:30,t2:5,t3:20,t4:99,n2:'Сердечко',n3:'Духи',n4:'Кепка',gifts:true,keep:false,bub:true,snd:true,voice:true};
-for(const k in DEF){C[k]=S.get(k,DEF[k]);if(QS.has(k)){const q=QS.get(k);C[k]=typeof DEF[k]==='boolean'?q!=='0':typeof DEF[k]==='number'?(+q||(q==='0'?0:DEF[k])):q}}
-C.max=clamp(C.max,6,50);C.bots=clamp(C.bots,0,20);C.round=clamp(C.round,20,600);
+const DEF={title:'БИТВА ШАРИКОВ',round:75,idle:60,bots:2,max:30,t2:5,t3:20,t4:99,n2:'Сердечко',n3:'Духи',n4:'Кепка',cam:true,rose:true,gifts:false,host:true,again:false,keep:false,bub:true,snd:true,voice:true};
+for(const k in DEF){C[k]=S.get(k==='bots'?'maxbots':k,DEF[k]);if(QS.has(k)){const q=QS.get(k);C[k]=typeof DEF[k]==='boolean'?q!=='0':typeof DEF[k]==='number'?(+q||(q==='0'?0:DEF[k])):q}}
+if(QS.get('gifts')==='0')C.rose=false; // одна кнопка, чтобы убрать с экрана всё про подарки
+C.max=clamp(C.max,6,50);C.bots=clamp(C.bots,0,20);C.round=clamp(C.round,20,600);C.idle=C.idle&&clamp(C.idle,20,600);
 C.vol=QS.has('vol')?clamp(+QS.get('vol')/100||0,0,1):1;C.tts=QS.get('tts')||'auto';C.vjoin=QS.get('vjoin')!=='0';
 const HP=100,ROSE=50,SHIELD=80,SWORD=25,GIANT=250,DMG=1.9,SWD=5; // что дают подарки; лента берёт числа отсюда
 
@@ -117,14 +125,22 @@ const emo=(e,s)=>emoC[e]||(emoC[e]=mk(96,96,c=>{c.font='72px "Segoe UI Emoji","A
 const drawEmo=(e,x,y,s)=>g.drawImage(emo(e),x-s/2,y-s/2,s,s);
 
 /* ---------- арена ---------- */
-const A={x:360,y:572,R:318,r:318};
+const FR=318,A={x:360,y:572,R:FR,r:FR};
+// раскладка: с ведущей сверху или без неё
+let L;function layout(){const p=A.R;L=C.cam?{ay:648,R:286,st:326,line:962,tape:996,th:74,tl:1104,tp:1156,gr:262,top:300}:{ay:572,R:FR,st:164,line:930,tape:988,th:84,tl:1112,tp:1164,gr:222,top:0};A.y=L.ay;A.R=L.R;A.r=Math.min(A.r*A.R/p,A.R)}
+layout();
 const BG=mk(W,H,c=>{const q=c.createLinearGradient(0,0,0,H);q.addColorStop(0,'#3a1690');q.addColorStop(.45,'#7a1fa8');q.addColorStop(.75,'#c22d86');q.addColorStop(1,'#ff6a3d');c.fillStyle=q;c.fillRect(0,0,W,H);
   c.save();c.translate(A.x,A.y);for(let i=0;i<24;i++){c.rotate(TAU/24);c.fillStyle=i%2?'#ffffff0d':'#ffffff00';c.beginPath();c.moveTo(0,0);c.lineTo(1200,-157);c.lineTo(1200,157);c.fill()}c.restore();
   for(let i=0;i<70;i++){c.fillStyle=`rgba(255,255,255,${rnd(.05,.3)})`;c.beginPath();c.arc(rnd(0,W),rnd(0,H),rnd(1,4),0,TAU);c.fill()}});
-const FLOOR=mk(700,700,c=>{c.translate(350,350);const q=c.createRadialGradient(0,-60,20,0,0,330);q.addColorStop(0,'#3f8cff');q.addColorStop(.6,'#2350cf');q.addColorStop(1,'#152a86');c.fillStyle=q;c.beginPath();c.arc(0,0,A.R,0,TAU);c.fill();c.clip();
+const FLOOR=mk(700,700,c=>{c.translate(350,350);const q=c.createRadialGradient(0,-60,20,0,0,330);q.addColorStop(0,'#3f8cff');q.addColorStop(.6,'#2350cf');q.addColorStop(1,'#152a86');c.fillStyle=q;c.beginPath();c.arc(0,0,FR,0,TAU);c.fill();c.clip();
   c.strokeStyle='#ffffff1c';c.lineWidth=3;for(const r of[80,160,240]){c.beginPath();c.arc(0,0,r,0,TAU);c.stroke()}
-  for(let i=0;i<12;i++){c.save();c.rotate(i*TAU/12);c.beginPath();c.moveTo(80,0);c.lineTo(A.R,0);c.stroke();c.restore()}
+  for(let i=0;i<12;i++){c.save();c.rotate(i*TAU/12);c.beginPath();c.moveTo(80,0);c.lineTo(FR,0);c.stroke();c.restore()}
   c.fillStyle='#ffffff14';c.beginPath();for(let i=0;i<10;i++){const r=i%2?24:58,a=i*TAU/10-TAU/4;c.lineTo(Math.cos(a)*r,Math.sin(a)*r)}c.fill()});
+
+/* каждый раунд не похож на прошлый: своё поле и свои правила */
+const THEMES=[{n:'Классика',v:'Классический бой',c:0,s:1,r:1,h:1,k:1},{n:'Турбо',v:'Турбо! Шарики летают быстрее',c:75,s:1.45,r:1,h:1,k:.75},{n:'Великаны',v:'Великаны! Все шарики большие',c:150,s:.95,r:1.3,h:1,k:.9},{n:'Больница',v:'Больница! Аптечек вдвое больше',c:-75,s:1,r:1,h:.4,k:1.15},{n:'Мелочь',v:'Мелочь! Все шарики маленькие',c:200,s:1.15,r:.78,h:1,k:1.5},{n:'Скользкий лёд',v:'Скользкий лёд! Держись подальше от края',c:-35,s:1.2,r:1,h:1,k:.9,ice:1}];
+let TH=THEMES[0];
+const floors=THEMES.map(t=>t.c?mk(700,700,c=>{c.filter=`hue-rotate(${t.c}deg)`;c.drawImage(FLOOR,0,0)}):FLOOR);
 
 /* ---------- звук ---------- */
 let AC=null,NB=null,MG=null;
@@ -147,7 +163,7 @@ const GN={rose:'розу',роза:'розу','finger heart':'сердечко',
 /* Ник -> то, что голос прочитает внятно: без смайлов, цифр и значков, латиница русскими буквами */
 const LAT=[['shch','щ'],['sch','щ'],['tch','ч'],['iya','ия'],['iy','ий'],['yo','ё'],['yu','ю'],['ya','я'],['ye','е'],['zh','ж'],['kh','х'],['ch','ч'],['sh','ш'],['ts','ц'],['th','т'],['ph','ф'],['ck','к'],['oo','у'],['ee','и'],['ou','у'],['qu','кв'],['ju','ю'],['ja','я'],['a','а'],['b','б'],['c','к'],['d','д'],['e','е'],['f','ф'],['g','г'],['h','х'],['i','и'],['j','дж'],['k','к'],['l','л'],['m','м'],['n','н'],['o','о'],['p','п'],['q','к'],['r','р'],['s','с'],['t','т'],['u','у'],['v','в'],['w','в'],['x','кс'],['y','и'],['z','з']];
 const KNOWN={alex:'Алекс',mike:'Майк',michael:'Майкл',john:'Джон',nick:'Ник',kate:'Кейт',max:'Макс',julia:'Юлия',jane:'Джейн',james:'Джеймс',george:'Джордж',king:'Кинг',queen:'Квин',girl:'гёрл',boy:'бой',love:'лав',game:'гейм',gamer:'геймер',play:'плей',life:'лайф',like:'лайк',black:'блэк',white:'вайт',night:'найт',light:'лайт',angel:'Энджел',baby:'бейби',star:'стар',real:'рил',the:'зе',mr:'мистер',mrs:'миссис',user:'',tiktok:'тикток',official:''};
-function word(w){const k=w.toLowerCase();if(k in KNOWN)return KNOWN[k];
+function word(w){const k=w.toLowerCase();if(Object.hasOwn?Object.hasOwn(KNOWN,k):KNOWN.hasOwnProperty(k))return KNOWN[k];
   if(/[a-z]/.test(k)&&!/[а-яёіїєґ]/.test(k)){let o='',i=0;while(i<k.length){const m=LAT.find(p=>k.startsWith(p[0],i));o+=m?m[1]:k[i]==="'"?'':'';i+=m?m[0].length:1}w=o.replace(/(.)\1{2,}/g,'$1').replace(/(.)\1$/,'$1').replace(/([бвгджзклмнпрстфхцчшщ])и([аеоу])/g,'$1ь$2').replace(/ьа/g,'иа')}
   else w=k.replace(/(.)\1{2,}/g,'$1');
   if(!/[аеёиоуыэюяіїє]/.test(w)||/[бвгджзйклмнпрстфхцчшщ]{5}/.test(w))return ''; // непроизносимое не читаем
@@ -164,12 +180,13 @@ function speak(){ // вызывается из общего цикла; зави
   if(vBusy){if(now>vBusy)vBusy=0;else if(vJob&&!vStarted&&now>vJob.at){const t=vJob.t;vJob=0;try{speechSynthesis.cancel()}catch(e){}C.tts='net';VQ.unshift(t);vBusy=0;log('системный голос молчит, беру интернет-озвучку')}return}
   if(!VQ.length||now<vNext)return;const t=VQ.shift();vBusy=now+10;vStarted=false;vJob=0;
   const id=speak.id=(speak.id||0)+1,fin=()=>{if(id!==speak.id)return;vBusy=0;vJob=0;vNext=now+.25};
-  try{if(netTTS()){if(!AU)AU=new Audio();AU.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q='+encodeURIComponent(t.slice(0,190));AU.volume=C.vol;AU.onended=fin;AU.onerror=()=>{log('озвучка не загрузилась');fin()};const p=AU.play();if(p)p.catch(e=>{log('звук заблокирован: '+e.message);fin()});return}
+  try{if(netTTS()){if(!AU)AU=new Audio();const q=encodeURIComponent(t.slice(0,190)),src=['https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q='+q,'https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=ru&q='+q];
+      const go=i=>{if(id!==speak.id)return;if(i>1){log('озвучка не загрузилась');fin();return}let bad=0;const next=()=>{if(!bad){bad=1;go(i+1)}};AU.onended=fin;AU.onerror=next;AU.src=src[i];AU.volume=C.vol;const p=AU.play();if(p)p.catch(e=>{if(e.name==='NotAllowedError'){log('звук заблокирован браузером');fin()}else next()})};go(0);return}
     const u=new SpeechSynthesisUtterance(t),vs=ruV();u.lang='ru-RU';if(vs.length)u.voice=vs.find(x=>/google|natural|online/i.test(x.name))||vs[0];u.rate=.95;u.volume=C.vol;vJob={t,at:now+2};u.onstart=()=>vStarted=true;u.onend=u.onerror=fin;speechSynthesis.speak(u)}catch(e){fin()}}
 try{speechSynthesis.getVoices()}catch(e){}
 
 /* ---------- зрители ---------- */
-const BAD=/(х[уy][йеёяию]|п[иi][зс]д|(^|[^а-я])[её]б[аеиуоыл]|[её]бн|бл[яэ]|сук[аи]|муд[аи]к|пид[оаеи]р|залуп|гандон|шлюх|д[ао]лб[ао][её]б|дроч)/i;
+const BAD=/(х[уy][йеёяию]|п[иi][зс]д|(^|[^а-я])[её]б[аеиуоыл]|[её]бн|бл[яэ]|сук[аи]|муд[аи]к|пид[оаеи]р|н[иe]гг?[еa]р|хохол|кацап|чурк|жид(ы|ов|$)|гитлер|нацис|залуп|гандон|шлюх|д[ао]лб[ао][её]б|дроч)/i;
 const clean=t=>String(t).replace(/\s+/g,' ').trim().split(' ').map(w=>BAD.test(w)?'***':/(https?:|www\.|\.(com|ru|net|org|io|me)\b|t\.me)/i.test(w)?'[ссылка]':w).join(' ');
 const cut=(s,n)=>{const a=Array.from(s);return a.length>n?a.slice(0,n-1).join('')+'…':s};
 const V=new Map(); // ключ -> зритель
@@ -193,8 +210,8 @@ function sprite(v){if(v.spr)return v.spr;loadPic(v);
     q=c.createLinearGradient(0,-90,0,10);q.addColorStop(0,'#ffffffb0');q.addColorStop(1,'#ffffff00');c.fillStyle=q;c.beginPath();c.ellipse(-12,-50,48,26,-.35,0,TAU);c.fill()})}
 
 /* ---------- состояние боя ---------- */
-let now=0,phase='intro',pt=0,roundNo=0,balls=[],drops=[],parts=[],rings=[],nums=[],feed=[],hearts=[],shake=0,slow=0,winner=null,lastDead=null,heartAt=0,flash=0,botN=0;
-const BOTN=['Бот Шустрик','Бот Пончик','Бот Молния','Бот Кубик','Бот Пиксель','Бот Гром','Бот Изюм','Бот Ракета','Бот Комета','Бот Жук'];
+const HF={x:360,y:600};let note=null,now=0,phase='intro',pt=0,roundNo=0,balls=[],drops=[],parts=[],rings=[],nums=[],feed=[],hearts=[],shake=0,slow=0,winner=null,lastDead=null,heartAt=0,flash=0,botN=0;
+const BOTN=['Жорик','Кеша','Люся','Гоша','Боря','Зина','Федя','Тоша','Сёма','Муся'];
 const alive=()=>balls.length+drops.length;
 const canFight=()=>phase==='fight'||phase==='final';
 function baseR(){return clamp(Math.sqrt(.25*A.R*A.R/Math.max(1,alive())),27,46)}
@@ -202,7 +219,7 @@ function addBall(v,tier,delay=0){ // v выходит на арену
   if(v.ball||v.wait)return;v.wait=1;v.inRound=roundNo;drops.push({v,tier,t:-delay,x:0,y:0,set:0})}
 function land(d){const v=d.v,a=rnd(0,TAU);v.wait=0;
   const b={v,x:d.x,y:d.y,vx:Math.cos(a)*200,vy:Math.sin(a)*200,r:baseR(),hp:HP,max:HP,show:HP,sh:0,sw:0,giant:0,grow:1,inv:now+1.5,born:now,kills:0,sq:.45,sa:Math.PI/2,sv:0,hit:0,last:null,bub:'',bubT:0,rot:0,cd:new Map(),wob:rnd(0,9)};
-  v.ball=b;balls.push(b);burst(b.x,b.y,v.hue,10,190);ring(b.x,b.y,v.hue,90);SFX.drop();if(d.tier)power(b,d.tier,true);
+  v.ball=b;balls.push(b);burst(b.x,b.y,v.hue,10,190);ring(b.x,b.y,v.hue,90);SFX.drop();if(d.tier){b.paid=1;power(b,d.tier,true)}
   if(d.bub){b.bub=d.bub;b.bubT=now+3.5}}
 function power(b,t,entry){ // t: 1 здоровье, 2 +щит, 3 +мечи, 4 +гигант
   const v=b.v;
@@ -217,25 +234,46 @@ const ring=(x,y,h,R)=>{if(rings.length<30)rings.push({x,y,h,R,t:0})};
 function burst(x,y,h,n,sp){n=Math.min(n,320-parts.length);for(let i=0;i<n;i++){const a=rnd(0,TAU),s=rnd(.3,1)*sp;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,h:h+rnd(-18,18),s:rnd(4,10),t:0,l:rnd(.35,.8),g:0})}}
 function confetti(n){for(let i=0;i<n&&parts.length<420;i++)parts.push({x:rnd(60,660),y:rnd(120,330),vx:rnd(-160,160),vy:rnd(-420,-60),h:rnd(0,360),s:rnd(9,16),t:0,l:rnd(2,3.6),g:520,c:1,r:rnd(0,6)})}
 
+/* ведущий-программа: отвечает на простые вопросы и честно говорит, что эфир ведёт игра. Чужой текст вслух не читает */
+const any=a=>a[Math.floor(Math.random()*a.length)];
+let talkAt=0,replyAt=-99;
+function talk(t,pri){if(!C.host||!C.voice)return;if(pri?VQ.length<2:!VQ.length&&!VJ.length&&!vBusy&&now-talkAt>13){talkAt=now;sayV('talk',t)}}
+function reply(v,text){if(!C.host||!C.voice||now-replyAt<7||VQ.length>1||now-(v.said||-99)<40)return;const t=text.toLowerCase(),n=spk(v.name),b=v.ball;let a='';
+  if(/как (тут |здесь )?(играть|играют|играете)|что (тут |здесь )?(делать|надо|нужно)|правил|как это работает/.test(t))a=n+', всё просто: лайк или комментарий, и твой шарик в бою. Дерётся он сам.';
+  else if(/бот|кто (тут|здесь|вед[её]т|хозяин|стример)|есть кто|живой|запись/.test(t))a=n+', эфир ведёт игра. Я Лиза, ведущая-программа, а бой настоящий: каждый шарик это зритель из чата или робот.';
+  else if(/кто (победил|выиграл|лидер|лучший)|чемпион/.test(t))a=podium[0]?n+', чемпион дня сейчас '+spk(top[podium[0]].name)+'.':n+', чемпиона дня пока нет. Место свободно!';
+  else if(/сколько|хп|жизн|здоров/.test(t)&&b)a=n+', у твоего шарика '+Math.round(b.hp)+' здоровья.';
+  else if(/круто|класс|супер|огонь|ого|вау|топ|прикол|нрав/.test(t))a=any([n+', рада, что тебе нравится!',n+', дальше будет ещё жарче!',n+', да, бой отличный!']);
+  else if(/пока|ушел|ушёл|ушла|до свидания/.test(t))a='Пока, '+n+'! Приходи ещё.';
+  else if(/реванш|ещ[её] раз|снова/.test(t))a=n+', реванш это правильно!';
+  else if(b&&Math.random()<.35)a=any([n+', твой шарик держится! Здоровья '+Math.round(b.hp)+'.',n+', вижу тебя на арене!',b.kills?n+', на твоём счету уже '+b.kills+'!':n+', твой шарик в деле!']);
+  if(a){replyAt=now;v.said=now;sayV('talk',a)}}
+
 /* бесплатный вход: комментарий, лайк, подписка */
 function enter(v,kind,text){
-  v.act=now;
+  v.act=now;if(phase==='win'){v.next=1;winT=Math.min(winT,Math.max(pt+.6,4))} // кто-то уже ждёт: победителя показываем короче
+  if(v.away&&canFight())comeBack(v);
   if(v.ball){if(text&&C.bub){v.ball.bub=text;v.ball.bubT=now+3.5}return}
   if(v.wait){const d=drops.find(d=>d.v===v);if(d&&text&&C.bub)d.bub=text;return}
-  if(phase==='final'||phase==='win')return; // попадёт в следующий раунд сам
-  const been=v.inRound===roundNo;
+  if(phase==='win'||phase==='final'&&pt>LATE){v.next=1;note={s:shown(v)+': шарик выйдет в следующем раунде',t:now+3};return}
+  const been=v.inRound===roundNo;if(been&&kind!=='chat')note={s:shown(v)+', вернуться в бой можно комментарием',t:now+3};
   if(been){ // выбит в этом раунде: вернуться можно только комментарием, дважды за раунд (лайками нельзя, чтобы не было лайк-спама)
     if(kind!=='chat'||v.rev>=2||now-v.ko<8)return;v.rev++}else v.rev=0;
   if(alive()>=C.max){const i=balls.findIndex(b=>b.v.bot);if(i<0)return;removeBall(balls[i]);}
   addBall(v,0);if(text&&C.bub)drops[drops.length-1].bub=text}
+/* Зритель молчит или ушёл: TikTok о выходе не сообщает, поэтому судим по активности. Шарик с подарком не трогаем.
+   Вернётся с тем же здоровьем, как только зритель снова что-нибудь сделает. */
+const quiet=b=>now-Math.max(b.v.act,b.born),WARN=12;
+function goAway(b){if(balls.length<2||!balls.includes(b))return;const v=b.v;v.ball=null;v.away=b;balls=balls.filter(x=>x!==b);ring(b.x,b.y,v.hue,b.r*2);burst(b.x,b.y,v.hue,8,130);note={s:shown(v)+' вышел из боя',t:now+2.5}}
+function comeBack(v){const b=v.away;v.away=null;const a=rnd(0,TAU),q=rnd(0,Math.max(0,A.r-b.r-20));b.x=A.x+Math.cos(a)*q;b.y=A.y+Math.sin(a)*q;b.inv=now+1.5;b.born=now;v.ball=b;balls.push(b);ring(b.x,b.y,v.hue,110);SFX.drop()}
 function removeBall(b){b.v.ball=null;balls=balls.filter(x=>x!==b);burst(b.x,b.y,b.v.hue,8,160)}
 
 /* подарок */
 const tierOf=d=>d>=C.t4?4:d>=C.t3?3:d>=C.t2?2:1;
 function gift(v,name,dia,n){v.act=now;if(now-v.comboAt>10)v.combo=0;v.comboAt=now;
   const was=v.combo?tierOf(v.combo):0;v.combo+=dia*n;const t=tierOf(v.combo);const eff=Math.max(t>was?t:tierOf(dia),1);
-  thank(v,name,n,t);
-  if(phase==='win'||!v.ball&&!v.wait&&phase==='final'&&pt>FINAL_T+12){v.pend=Math.max(v.pend,t);return} // бой уже решён: сила ждёт начала раунда
+  thank(v,name,n,t);if(v.away&&canFight())comeBack(v);if(v.ball)v.ball.paid=1;
+  if(phase==='win'||!v.ball&&!v.wait&&phase==='final'&&pt>FINAL_T+12){v.pend=Math.max(v.pend,t);if(phase==='win')winT=Math.min(winT,Math.max(pt+.6,4));return} // бой уже решён: сила ждёт начала раунда
   if(v.ball){if(eff===1)for(let i=0;i<Math.min(n,20);i++)power(v.ball,1);else power(v.ball,eff);return}
   if(v.wait){const d=drops.find(d=>d.v===v);if(d)d.tier=Math.max(d.tier,t);return}
   if(alive()>=C.max){const b=balls.find(b=>b.v.bot);if(b)removeBall(b)}
@@ -254,21 +292,23 @@ const GD={rose:'Роза',rosa:'Роза','finger heart':'Сердечко',perf
 const joinN=a=>a.length<2?a[0]:a.slice(0,-1).join(', ')+' и '+a[a.length-1];
 
 /* ---------- раунды ---------- */
-const FINAL_T=22;
-function startRound(){roundNo++;phase='intro';pt=0;balls.forEach(b=>b.v.ball=null);drops.forEach(d=>d.v.wait=0);balls=[];drops=[];hearts=[];winner=null;lastDead=null;A.r=A.R;slow=0;heartAt=12;
-  const list=[...V.values()].filter(v=>!v.bot&&(v.pend||now-v.act<300)).sort((a,b)=>b.pend-a.pend||b.act-a.act).slice(0,C.max);
-  list.forEach((v,i)=>{v.rev=0;addBall(v,v.pend,.2+i*.09);v.pend=0});
-  for(let i=list.length;i<C.bots;i++){const n=BOTN[botN++%BOTN.length];const v=viewer({id:'bot:'+n,name:n,bot:true});addBall(v,0,.2+i*.12)}}
+const FINAL_T=22,LATE=FINAL_T+6;let winT=6;
+function startRound(){roundNo++;const pool=THEMES.filter(t=>t!==TH);TH=roundNo===1?THEMES[0]:pool[Math.floor(Math.random()*pool.length)];if(roundNo>1)talk('Раунд '+roundNo+'. '+TH.v+'!',1);phase='intro';pt=0;balls.forEach(b=>b.v.ball=null);drops.forEach(d=>d.v.wait=0);balls=[];drops=[];hearts=[];winner=null;lastDead=null;A.r=A.R;slow=0;heartAt=12;
+  for(const v of V.values())v.away=null;
+  const list=[...V.values()].filter(v=>!v.bot&&(v.pend||v.next||C.again&&now-v.act<300)).sort((a,b)=>b.pend-a.pend||b.act-a.act).slice(0,C.max);
+  list.forEach((v,i)=>{v.rev=0;v.next=0;addBall(v,v.pend,.05+i*.07);v.pend=0});
+  const nb=clamp(C.bots+2-list.length,0,C.bots); // боты только пока зрителей мало
+  for(let i=0;i<nb;i++){const n=BOTN[botN++%BOTN.length];const v=viewer({id:'bot:'+n,name:n,bot:true});addBall(v,0,.2+(list.length+i)*.12)}}
 function kill(b,by){ // последний не умирает
   if(!balls.includes(b))return;b.v.ball=null;b.v.ko=now;balls=balls.filter(x=>x!==b);lastDead=b;
   burst(b.x,b.y,b.v.hue,26,420);ring(b.x,b.y,b.v.hue,b.r*3.2);shake=Math.max(shake,9);SFX.pop();
-  if(by&&by!==b&&balls.includes(by)){by.kills++;by.hp=Math.min(by.max,by.hp+20);by.grow=Math.min(by.grow+.05,1.45);feed.unshift({a:by.v,b:b.v,t:0});if(feed.length>2)feed.length=2}
+  if(by&&by!==b&&balls.includes(by)){by.kills++;by.hp=Math.min(by.max,by.hp+20);by.grow=Math.min(by.grow+.05,1.45);if(!(by.v.bot&&b.v.bot)){const x=spk(by.v.name),y=spk(b.v.name);talk(any([x+' выбивает соперника! '+y+', возвращайся!',y+' вылетает! Точный удар, '+x+'!',by.kills>1?x+' не остановить! Выбито шариков: '+by.kills+'!':x+' открывает счёт!','Минус один! Осталось '+alive()+'.']))}feed.unshift({a:by.v,b:b.v,t:0});if(feed.length>2)feed.length=2}
   if(alive()===1&&canFight()){slow=1.3;flash=.6}}
-function hurt(b,d,by){if(now<b.inv||!canFight())return;b.hit=.14;if(by)b.last=by;
+function hurt(b,d,by){if(now<b.inv||!canFight())return;b.hit=.14;HF.x=b.x;HF.y=b.y;if(by)b.last=by;
   if(b.sh>0){const s=Math.min(b.sh,d);b.sh-=s;d-=s;num(b,'щит','#6ff0ff',20);if(b.sh<=0){ring(b.x,b.y,190,120);burst(b.x,b.y,190,14,300)}}
   if(d>0){b.hp-=d;if(d>=2)num(b,'-'+Math.round(d),'#ff5a6e',d>18?32:24)}
   if(b.hp<=0){if(balls.length+drops.length>1)kill(b,by||b.last);else b.hp=1}}
-function endRound(b){winner=b;phase='win';pt=0;SFX.win();confetti(170);shake=14;const v=b.v;
+function endRound(b){winner=b;phase='win';pt=0;winT=6;note=null;SFX.win();confetti(170);shake=14;const v=b.v;
   if(!v.bot){v.act=Math.max(v.act,now-200);const k=v.k,o=top[k]||(top[k]={name:v.name,pic:v.pic,w:0,test:v.test});o.w++;o.name=v.name;if(v.pic)o.pic=v.pic;saveTop();sayV('win','Победитель раунда: '+spk(v.name)+'!')}}
 
 /* чемпионы дня */
@@ -281,18 +321,19 @@ saveTop();
 function step(dt){
   pt+=dt;
   if(phase==='intro'){if(pt>=3.4&&!drops.length||pt>8){phase='fight';pt=0;SFX.fight();flash=.35}}
-  else if(phase==='fight'){if(pt>=C.round){phase='final';pt=0;SFX.siren()}}
+  else if(phase==='fight'){if(pt>=C.round){phase='final';pt=0;SFX.siren();talk(any(['Финал! Арена сужается!','Осталось '+alive()+'! Начинается финал!','Внимание, финал!']),1)}}
   else if(phase==='final')A.r=lerp(A.R,Math.max(112,maxR()*2.1),clamp(pt/FINAL_T,0,1));
-  else if(phase==='win'&&pt>8){startRound();return}
+  else if(phase==='win'&&pt>winT){startRound();return}
   if(canFight()&&!drops.length&&balls.length===1&&slow<=0)endRound(balls[0]);
   else if(canFight()&&!alive())startRound();
-  const spd=phase==='win'?90:phase==='intro'?130:phase==='final'?300:235,rage=phase==='final'?1.4+pt/7:1;
+  const spd=(canFight()?TH.s:1)*(phase==='win'?90:phase==='intro'?130:phase==='final'?300:235),rage=(phase==='final'?1.4+pt/7:1)*TH.k;
   // падение
   for(const d of drops){d.t+=dt;if(d.t>0&&!d.set){d.set=1;const a=rnd(0,TAU),q=Math.sqrt(Math.random())*(A.r-60);d.x=A.x+Math.cos(a)*q;d.y=A.y+Math.sin(a)*q}}
   const fin=drops.filter(d=>d.t>=.55);if(fin.length){drops=drops.filter(d=>d.t<.55);fin.forEach(land)}
+  if(C.idle&&phase==='fight')for(const b of [...balls])if(!b.v.bot&&!b.paid&&quiet(b)>C.idle)goAway(b);
   const br=baseR();
   for(const b of balls){
-    b.r=lerp(b.r,br*b.grow*(b.giant?1.55:1),1-Math.exp(-6*dt));b.show=lerp(b.show,b.hp,1-Math.exp(-7*dt));b.hit=Math.max(0,b.hit-dt);
+    b.r=lerp(b.r,br*TH.r*b.grow*(b.giant?1.55:1),1-Math.exp(-6*dt));b.show=lerp(b.show,b.hp,1-Math.exp(-7*dt));b.hit=Math.max(0,b.hit-dt);
     b.sv+=(-b.sq*420-b.sv*13)*dt;b.sq+=b.sv*dt;
     // лёгкое наведение на ближайшего врага, чтобы бой не затихал
     let n=null,nd=1e9;for(const o of balls)if(o!==b){const d=(o.x-b.x)**2+(o.y-b.y)**2;if(d<nd){nd=d;n=o}}
@@ -315,7 +356,7 @@ function step(dt){
   // мечи
   if(canFight())for(const a of [...balls])if(a.sw>now)for(const b of [...balls]){if(a===b||now-(a.cd.get('s'+b.v.k)||-9)<.55)continue;const d=Math.hypot(b.x-a.x,b.y-a.y);if(d<a.r+b.r+34){a.cd.set('s'+b.v.k,now);SFX.sword();burst(lerp(a.x,b.x,.6),lerp(a.y,b.y,.6),300,6,260);hurt(b,SWD*rage,a)}}
   // аптечки
-  if(phase==='fight'){heartAt-=dt;if(heartAt<=0){heartAt=rnd(9,14);if(hearts.length<3){const a=rnd(0,TAU),q=rnd(0,A.r-70);hearts.push({x:A.x+Math.cos(a)*q,y:A.y+Math.sin(a)*q,t:0})}}}
+  if(phase==='fight'){heartAt-=dt;if(heartAt<=0){heartAt=rnd(9,14)*TH.h;if(hearts.length<3){const a=rnd(0,TAU),q=rnd(0,A.r-70);hearts.push({x:A.x+Math.cos(a)*q,y:A.y+Math.sin(a)*q,t:0})}}}
   hearts=hearts.filter(h=>{h.t+=dt;if(h.t>12||Math.hypot(h.x-A.x,h.y-A.y)>A.r-20)return false;for(const b of balls)if(Math.hypot(b.x-h.x,b.y-h.y)<b.r+20){b.hp=Math.min(b.max,b.hp+30);num(b,'+30','#7dff8a',30);burst(h.x,h.y,130,10,200);return false}return true});
 }
 const maxR=()=>balls.reduce((m,b)=>Math.max(m,b.r),30);
@@ -333,6 +374,88 @@ function fx(dt){ // эффекты и очереди идут и при заме
   if(MG&&fx.duck!==!!vBusy){fx.duck=!!vBusy;MG.gain.setTargetAtTime(vBusy?.18:1,AC.currentTime,.05)} // пока говорит голос, звуки боя тише
   speak()}
 
+/* ---------- ведущая: нарисованный персонаж, а не живой человек ---------- */
+const CH=300,FX=212,FY=150; // высота «камеры» и центр лица
+const ROOM=mk(W,CH,c=>{let q=c.createLinearGradient(0,0,0,CH);q.addColorStop(0,'#5a2b52');q.addColorStop(1,'#a34a3c');c.fillStyle=q;c.fillRect(0,0,W,CH);
+  q=c.createRadialGradient(610,120,10,610,120,330);q.addColorStop(0,'#ffb85e99');q.addColorStop(1,'#ffb85e00');c.fillStyle=q;c.fillRect(0,0,W,CH);
+  // окно
+  c.fillStyle='#4a1f33';rr(c,24,14,150,170,10);c.fill();q=c.createLinearGradient(0,20,0,180);q.addColorStop(0,'#101c4a');q.addColorStop(1,'#33508f');c.fillStyle=q;c.fillRect(34,24,130,150);
+  c.fillStyle='#0c1638';[[34,120,26,54],[62,100,22,74],[88,130,30,44],[122,108,20,66],[144,126,20,48]].forEach(([x,y,w,h])=>{c.fillRect(x,y,w,h);c.fillStyle='#ffd77a';for(let i=0;i<w/9-1;i++)for(let k=0;k<h/13-1;k++)if((i*7+k*5+x)%3)c.fillRect(x+4+i*9,y+6+k*13,4,6);c.fillStyle='#0c1638'});
+  c.fillStyle='#4a1f33';c.fillRect(95,24,8,150);c.fillRect(34,92,130,7);
+  // полка
+  c.fillStyle='#5b2a24';c.fillRect(556,196,150,10);[['#ffcf4a',14,44],['#3bb7a5',12,38],['#f2645a',16,48],['#7d6bf0',12,40],['#fff0d0',14,34]].reduce((x,[k,w,h])=>{c.fillStyle=k;c.fillRect(x,196-h,w,h);return x+w+3},570);
+  c.fillStyle='#e8763a';c.beginPath();c.moveTo(660,196);c.lineTo(692,196);c.lineTo(688,174);c.lineTo(664,174);c.fill();c.fillStyle='#4fae5a';for(const a of[-.9,-.45,0,.45,.9]){c.save();c.translate(676,174);c.rotate(a);c.beginPath();c.ellipse(0,-17,6,18,0,0,TAU);c.fill();c.restore()}});
+const DESK=mk(W,60,c=>{const q=c.createLinearGradient(0,0,0,60);q.addColorStop(0,'#c77a45');q.addColorStop(1,'#7c3f2a');c.fillStyle=q;c.fillRect(0,8,W,52);c.fillStyle='#e8a166';c.fillRect(0,8,W,4);
+  c.fillStyle='#2b2342';rr(c,130,14,168,22,6);c.fill();c.fillStyle='#8f7fe0';for(let y=0;y<2;y++)for(let i=0;i<13;i++)c.fillRect(137+i*12,18+y*8,9,5);});
+const HS={k:'idle',t:0,d:0,lx:-46,ly:112,rx:46,ry:112,gx:0,gy:0,mouth:0,brow:0,tilt:0,sip:18,gc:null,tc:null,f:null,ph:'',lt:0,snow:Array.from({length:26},()=>[rnd(34,164),rnd(24,174),rnd(8,22)])};
+const POSE={idle:t=>[-44+Math.sin(t*3)*7,112+Math.max(0,Math.sin(t*13))*-6,44+Math.sin(t*2.3)*7,112+Math.max(0,Math.sin(t*13+2))*-6],
+  wave:t=>[-44,112,104+Math.sin(t*13)*17,-14],clap:t=>{const d=10+Math.abs(Math.sin(t*11))*22;return[-d,74,d,74]},cheer:t=>[-104,-44+Math.sin(t*12)*14,104,-44+Math.sin(t*12+.5)*14],
+  shock:t=>[-52,26+Math.sin(t*30)*1.5,52,26-Math.sin(t*30)*1.5],yes:t=>[-44,112,88,14+Math.abs(Math.sin(t*9))*-26],sip:t=>[-44,112,t<.5||t>2.7?96:26,t<.5||t>2.7?96:50]};
+function act(k,d){HS.k=k;HS.t=0;HS.d=d}
+function hostStep(dt){const h=HS;h.t+=dt;if(h.k!=='idle'&&h.t>h.d)act('idle',0);
+  // смотрит на то, что происходит в игре
+  if(phase!==h.ph){h.ph=phase;if(phase==='win')act('cheer',4);else if(phase==='final')act('shock',1.8);else if(phase==='fight')act('yes',1.2)}
+  else if(TC&&TC!==h.tc)act(TC.tier>=4?'shock':'clap',TC.tier>=4?1.6:2);
+  else if(GC&&GC!==h.gc&&(h.k==='idle'||h.k==='sip'))act('wave',1.5);
+  else if(feed[0]&&feed[0]!==h.f&&h.k==='idle')act('yes',1);
+  h.tc=TC;h.gc=GC;h.f=feed[0];
+  if(h.k==='idle'&&!vBusy&&(h.sip-=dt)<0){h.sip=rnd(22,40);act('sip',3.2)}
+  const p=POSE[h.k](h.t),e=1-Math.exp(-dt*13);h.lx=lerp(h.lx,p[0],e);h.ly=lerp(h.ly,p[1],e);h.rx=lerp(h.rx,p[2],e);h.ry=lerp(h.ry,p[3],e);
+  const look=vBusy||h.k==='wave'||h.k==='clap',tx=look?0:clamp((HF.x-FX)/260,-1,1)*5,ty=look?0:4,e2=1-Math.exp(-dt*7);h.gx=lerp(h.gx,tx,e2);h.gy=lerp(h.gy,ty,e2);
+  const talking=vBusy&&h.k!=='sip';h.mouth=lerp(h.mouth,talking?.25+Math.abs(Math.sin(now*11)+Math.sin(now*17.3)*.6)*.5:0,1-Math.exp(-dt*24));
+  h.brow=lerp(h.brow,h.k==='shock'?1:h.k==='cheer'?.7:talking?.25+Math.sin(now*3)*.25:0,e2);h.tilt=lerp(h.tilt,h.gx*.012+(talking?Math.sin(now*2.6)*.05:0)+(h.k==='wave'?.07:0),e2)}
+function arm(sx0,hx,hy,col,dark){const sy0=82,mx=(sx0+hx)/2+(sx0<0?-34:34),my=Math.max((sy0+hy)/2+16,hy+8);g.lineCap='round';g.lineJoin='round';
+  for(const[w,k]of[[36,dark],[29,col]]){g.lineWidth=w;g.strokeStyle=k;g.beginPath();g.moveTo(sx0,sy0);g.quadraticCurveTo(mx,my,hx,hy);g.stroke()}
+  g.fillStyle='#f3b48f';g.strokeStyle='#8a4a3a';g.lineWidth=3;g.beginPath();g.arc(hx,hy-6,14,0,TAU);g.fill();g.stroke();g.lineCap='butt'}
+function drawCam(){const t=performance.now(),dt=clamp((t-HS.lt)/1000,0,.1);HS.lt=t;hostStep(dt);const h=HS;
+  g.save();g.beginPath();g.rect(0,0,W,CH);g.clip();g.drawImage(ROOM,0,0);
+  g.fillStyle='#ffffffcc';for(const p of h.snow){p[1]+=p[2]*dt;p[0]+=Math.sin(now+p[2])*.15;if(p[1]>172)p[1]=25;if(p[0]>36&&p[0]<162)g.fillRect(p[0],p[1],2.5,2.5)}
+  // гирлянда
+  g.strokeStyle='#3a1730';g.lineWidth=2.5;g.beginPath();g.moveTo(180,10);g.quadraticCurveTo(450,78,720,8);g.stroke();
+  for(let i=0;i<15;i++){const u=(i+.5)/15,x=(1-u)**2*180+2*u*(1-u)*450+u*u*720,y=(1-u)**2*10+2*u*(1-u)*78+u*u*8,on=Math.sin(now*2.4+i*1.9)>-.2;g.fillStyle=on?['#ffd84a','#ff6f91','#6fe0ff'][i%3]:'#6b3a4d';g.beginPath();g.arc(x,y+5,on?6:4.5,0,TAU);g.fill()}
+  // неоновая вывеска
+  const w=C.title.split(' '),half=Math.ceil(w.length/2),ls=w.length>1?[w.slice(0,half).join(' '),w.slice(half).join(' ')]:[C.title];
+  ls.forEach((l,i)=>{let z=52;while(tw(l,z)>250&&z>18)z--;const y=ls.length>1?90+i*49:112;txt(l,440,y,z,i?'#8df3ff':'#ffe06b',{st:12,sc:i?'#1b6f9ecc':'#b5305fcc'})});
+  // кресло
+  g.fillStyle='#2b2342';rr(g,FX-74,88,148,190,34);g.fill();g.fillStyle='#e2335c';rr(g,FX-62,98,20,170,10);g.fill();rr(g,FX+42,98,20,170,10);g.fill();
+  const br=Math.sin(now*1.8)*1.6,hop=h.k==='cheer'?Math.abs(Math.sin(h.t*6))*-9:0;
+  g.save();g.translate(FX,FY+hop);
+  // тело
+  const HC='#ffc83d',HD='#a8641a';g.fillStyle=HC;g.strokeStyle=HD;g.lineWidth=4;g.beginPath();g.moveTo(-84,160);g.quadraticCurveTo(-86,66+br,-34,56+br);g.lineTo(34,56+br);g.quadraticCurveTo(86,66+br,84,160);g.closePath();g.fill();g.stroke();
+  g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.moveTo(-13,72+br);g.lineTo(-15,100+br);g.moveTo(13,72+br);g.lineTo(15,96+br);g.stroke();
+  // голова
+  g.save();g.translate(0,40);g.rotate(h.tilt);g.translate(0,-40+br*.6);
+  g.fillStyle='#4a2330';g.beginPath();g.ellipse(0,2,62,64,0,Math.PI,TAU);g.lineTo(60,46);g.quadraticCurveTo(48,64,34,50);g.lineTo(-34,50);g.quadraticCurveTo(-48,64,-60,46);g.closePath();g.fill();
+  g.fillStyle='#e59f7b';g.fillRect(-14,38,28,26);
+  g.fillStyle='#f9c5a2';g.beginPath();g.moveTo(-47,-10);g.quadraticCurveTo(-48,34,-18,48);g.quadraticCurveTo(0,55,18,48);g.quadraticCurveTo(48,34,47,-10);g.quadraticCurveTo(44,-48,0,-48);g.quadraticCurveTo(-44,-48,-47,-10);g.fill();
+  g.fillStyle='#ff8f8a66';for(const x of[-31,31]){g.beginPath();g.ellipse(x,21,10,6.5,0,0,TAU);g.fill()}
+  // глаза
+  const blink=now%3.7<.12,happy=h.k==='cheer'||h.k==='clap'||h.k==='sip';
+  for(const x of[-20,20]){if(happy||blink){g.strokeStyle='#3a1a26';g.lineWidth=4.5;g.lineCap='round';g.beginPath();if(happy)g.arc(x,8,9,Math.PI*1.12,Math.PI*1.88);else{g.moveTo(x-9,5);g.lineTo(x+9,5)}g.stroke();g.lineCap='butt'}
+    else{const big=h.k==='shock'?1.2:1;g.fillStyle='#fff';g.beginPath();g.ellipse(x,3,10.5*big,12.5*big,0,0,TAU);g.fill();g.fillStyle='#6b3b22';g.beginPath();g.arc(x+h.gx,4+h.gy,7,0,TAU);g.fill();g.fillStyle='#1d0c12';g.beginPath();g.arc(x+h.gx,4+h.gy,3.8,0,TAU);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(x+h.gx-2.5,1+h.gy,2.4,0,TAU);g.fill();g.strokeStyle='#3a1a26';g.lineWidth=4;g.beginPath();g.ellipse(x,3,10.5*big,12.5*big,0,Math.PI*1.12,Math.PI*1.88);g.stroke()}
+    g.strokeStyle='#4a2330';g.lineWidth=4.5;g.lineCap='round';const y=-17-h.brow*7,s=x<0?-1:1;g.beginPath();g.moveTo(x-8,y+(s>0?0:2));g.quadraticCurveTo(x,y-4,x+8,y+(s>0?2:0));g.stroke();g.lineCap='butt'}
+  g.strokeStyle='#d98a68';g.lineWidth=3;g.beginPath();g.moveTo(-2,16);g.quadraticCurveTo(4,20,-1,21);g.stroke();
+  // рот
+  if(h.k==='shock'){g.fillStyle='#7a1f2f';g.beginPath();g.ellipse(0,34,7,9,0,0,TAU);g.fill()}
+  else if(h.mouth>.12||h.k==='cheer'){const m=h.k==='cheer'?.95:h.mouth;g.fillStyle='#7a1f2f';g.beginPath();g.moveTo(-13,29);g.quadraticCurveTo(0,29+4,13,29);g.quadraticCurveTo(10,31+m*17,0,31+m*17);g.quadraticCurveTo(-10,31+m*17,-13,29);g.fill();if(m>.35){g.fillStyle='#ff7d86';g.beginPath();g.ellipse(0,29+m*14,6,3.5,0,0,TAU);g.fill()}}
+  else{g.strokeStyle='#8f3340';g.lineWidth=4;g.lineCap='round';g.beginPath();g.arc(0,22,13,.35,Math.PI-.35);g.stroke();g.lineCap='butt'}
+  // чёлка и наушники
+  g.fillStyle='#5c2c3a';g.beginPath();g.moveTo(-54,8);g.quadraticCurveTo(-62,-60,0,-62);g.quadraticCurveTo(62,-60,54,8);g.quadraticCurveTo(48,-14,32,-26);g.quadraticCurveTo(12,-12,-14,-30);g.quadraticCurveTo(-34,-22,-46,-8);g.closePath();g.fill();
+  g.strokeStyle='#ffffff2e';g.lineWidth=6;g.beginPath();g.arc(-6,-14,40,Math.PI*1.2,Math.PI*1.55);g.stroke();
+  g.strokeStyle='#6a4df0';g.lineWidth=11;g.beginPath();g.arc(0,-2,61,Math.PI*1.04,Math.PI*1.96);g.stroke();
+  for(const x of[-60,60]){g.fillStyle='#6a4df0';rr(g,x-13,-16,26,46,12);g.fill();g.fillStyle='#8df3ff';g.globalAlpha=.6+Math.sin(now*4)*.3;rr(g,x-5,-4,10,22,5);g.fill();g.globalAlpha=1}
+  g.restore();g.restore();
+  // стол, кружка, микрофон
+  g.drawImage(DESK,0,240);
+  g.save();g.translate(FX,FY+hop);const cup=h.k==='sip'&&h.t>.4&&h.t<2.8;
+  arm(-66,h.lx,h.ly,HC,HD);arm(66,h.rx,h.ry,HC,HD);if(cup)mug(h.rx-6,h.ry-14,h.t>.8&&h.t<2.4?-.35:0);g.restore();
+  if(!cup)mug(FX+112,FY+100,0);
+  g.strokeStyle='#241a3a';g.lineWidth=9;g.beginPath();g.moveTo(20,300);g.lineTo(44,236);g.lineTo(104,214);g.stroke();g.save();g.translate(112,210);g.rotate(-.35);g.fillStyle='#241a3a';rr(g,-22,-14,48,28,13);g.fill();g.fillStyle='#6a5c96';rr(g,2,-10,20,20,9);g.fill();g.restore();
+  // подпись: зритель должен видеть, что это программа
+  g.fillStyle='#14063ccc';rr(g,318,176,246,38,13);g.fill();txt('Лиза',330,196,20,'#ffe06b',{a:'left',st:0});txt('ведущая-программа',388,196,16,'#fff',{a:'left',st:0,w:500});
+  g.restore();g.fillStyle='#ffd84a';g.fillRect(0,CH-4,W,4)}
+function mug(x,y,a){g.save();g.translate(x,y);g.rotate(a);g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(15,2,9,-1.3,1.3);g.stroke();g.fillStyle='#fff';rr(g,-15,-16,30,34,6);g.fill();heart(0,3,.42);if(!a){g.strokeStyle='#ffffff66';g.lineWidth=3;for(const k of[-5,5]){g.beginPath();g.moveTo(k,-22);g.quadraticCurveTo(k+Math.sin(now*3+k)*6,-32,k,-42);g.stroke()}}g.restore()}
+
 /* ---------- рисование ---------- */
 function drawBall(v,x,y,r,o={}){g.save();g.translate(x,y);if(o.sq){g.rotate(o.sa);g.scale(1-o.sq,1+o.sq*.8);g.rotate(-o.sa)}if(o.rot)g.rotate(o.rot);g.drawImage(sprite(v),-r,-r,r*2,r*2);if(o.hit){g.globalAlpha=.6;g.fillStyle='#fff';g.beginPath();g.arc(0,0,r,0,TAU);g.fill()}g.restore()}
 function crown(x,y,s){g.save();g.translate(x,y);g.scale(s,s);g.fillStyle='#ffd21f';g.strokeStyle='#7a4300';g.lineWidth=2.5;g.lineJoin='round';g.beginPath();g.moveTo(-18,10);g.lineTo(-22,-12);g.lineTo(-9,-2);g.lineTo(0,-17);g.lineTo(9,-2);g.lineTo(22,-12);g.lineTo(18,10);g.closePath();g.stroke();g.fill();g.fillStyle='#ff3d6e';g.beginPath();g.arc(0,3,3.5,0,TAU);g.fill();g.restore()}
@@ -346,7 +469,7 @@ function draw(){
   g.globalCompositeOperation='lighter';for(let i=0;i<7;i++){const y=(H+200-((now*(14+i*5)+i*260)%(H+400))),x=80+i*95+Math.sin(now*.5+i)*40,s=90+i*18;g.globalAlpha=.2;g.drawImage(glow([200,320,30][i%3]),x-s,y-s,s*2,s*2)}g.globalAlpha=1;g.globalCompositeOperation='source-over';
   g.save();if(shake>0)g.translate(rnd(-1,1)*shake*.6,rnd(-1,1)*shake*.6);
   drawArena();g.restore();
-  drawHud();if(phase==='win')drawWin();if(TC)drawThanks();if(GC)drawGreet();
+  if(C.cam)drawCam();drawHud();if(phase==='win')drawWin();if(TC)drawThanks();if(GC)drawGreet();
   if(flash>0){g.fillStyle=`rgba(255,255,255,${flash*.55})`;g.fillRect(0,0,W,H)}
   for(const p of parts)if(p.c)part(p);
   g.restore()}
@@ -354,7 +477,7 @@ function part(p){g.globalAlpha=clamp((p.l-p.t)/p.l*2,0,1);g.fillStyle=`hsl(${p.h
 function drawArena(){const fin=phase==='final';
   g.fillStyle='#12062e66';g.beginPath();g.arc(A.x,A.y+10,A.R+16,0,TAU);g.fill();
   if(A.r<A.R-1){g.fillStyle='#5b0f2d';g.beginPath();g.arc(A.x,A.y,A.R,0,TAU);g.fill();g.save();g.beginPath();g.arc(A.x,A.y,A.R,0,TAU);g.clip();g.strokeStyle='#ff3d5e66';g.lineWidth=14;for(let i=-9;i<20;i++){const x=A.x-A.R+i*48+(now*40%48);g.beginPath();g.moveTo(x,A.y-A.R);g.lineTo(x-200,A.y+A.R);g.stroke()}g.restore()}
-  const s=A.r/A.R;g.drawImage(FLOOR,A.x-350*s,A.y-350*s,700*s,700*s);
+  const s=A.r/FR;g.drawImage(floors[THEMES.indexOf(TH)],A.x-350*s,A.y-350*s,700*s,700*s);
   const h=fin?348+Math.sin(now*9)*12:(now*30)%360;
   g.lineWidth=12;g.strokeStyle='#1a0838';g.beginPath();g.arc(A.x,A.y,A.r+3,0,TAU);g.stroke();
   g.lineWidth=7;g.strokeStyle=`hsl(${h},100%,64%)`;g.beginPath();g.arc(A.x,A.y,A.r+3,0,TAU);g.stroke();
@@ -368,7 +491,8 @@ function drawArena(){const fin=phase==='final';
   for(const b of sorted){const v=b.v,r=b.r;
     if(b.giant||v.k===champ){const R=r*2.1;g.globalCompositeOperation='lighter';g.globalAlpha=.75;g.drawImage(glow(48),b.x-R,b.y-R,R*2,R*2);g.globalAlpha=1;g.globalCompositeOperation='source-over'}
     if(b.sw>now&&!(b.sw-now<3&&now*8%1<.4)){for(let i=0;i<3;i++){g.save();g.translate(b.x,b.y);g.rotate(now*5+i*TAU/3);sword(r);g.restore()}}
-    drawBall(v,b.x,b.y,r,{sq:b.sq,sa:b.sa,rot:b.rot,hit:b.hit>0});
+    const fade=C.idle&&phase==='fight'&&!v.bot&&!b.paid&&quiet(b)>C.idle-WARN;if(fade){g.globalAlpha=.6+Math.sin(now*7)*.2;}
+    drawBall(v,b.x,b.y,r,{sq:b.sq,sa:b.sa,rot:b.rot,hit:b.hit>0});g.globalAlpha=1;
     if(now<b.inv&&now*7%1<.5){g.strokeStyle='#ffffffcc';g.lineWidth=4;g.beginPath();g.arc(b.x,b.y,r+7,0,TAU);g.stroke()}
     // здоровье дугой
     const q=clamp(b.show/b.max,0,1);g.lineCap='round';g.lineWidth=8;g.strokeStyle='#150933';g.beginPath();g.arc(b.x,b.y,r+1,Math.PI*.75,Math.PI*2.25);g.stroke();
@@ -386,55 +510,57 @@ function drawArena(){const fin=phase==='final';
     if(phase==='final'&&pt<2.4){g.globalAlpha=clamp((2.4-pt)*2,0,1);txt('АРЕНА СУЖАЕТСЯ!',A.x,A.y,64*back(pt*3),'#ff4d6d',{st:18,sc:'#fff'});g.globalAlpha=1}}}
 function pill(x,y,w,h,col){g.fillStyle='#14063699';rr(g,x-w/2,y-h/2+4,w,h,h/2);g.fill();g.fillStyle=col;rr(g,x-w/2,y-h/2,w,h,h/2);g.fill()}
 function drawHud(){
-  txt(C.title,W/2,104,C.title.length>15?46:58,'#fff',{st:14});
+  if(!C.cam)txt(C.title,W/2,104,C.title.length>15?46:58,'#fff',{st:14});
   const left=phase==='fight'?Math.max(0,Math.ceil(C.round-pt)):0,st=phase==='fight'?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):phase==='final'?'ФИНАЛ':phase==='win'?'ПОБЕДА':'СТАРТ';
-  pill(W/2,164,150,46,phase==='final'?'#ff2f55':phase==='fight'&&left<=10&&now*2%1<.5?'#ff7a1f':'#2a1168');txt(st,W/2,166,28,'#fff',{st:0});
-  pill(150,164,210,40,'#2a1168');txt('Раунд '+roundNo,150,166,22,'#fff',{st:0,w:700});
-  pill(570,164,210,40,'#2a1168');txt('Осталось '+alive(),570,166,22,'#fff',{st:0,w:700});
-  // кто кого
-  feed.forEach((f,i)=>{const k=back(f.t/.25),y=918+i*32;g.globalAlpha=clamp((4-f.t)*2,0,1)*(i?.65:1);const a=shown(f.a),b=shown(f.b),m=' выбил(а) ';g.font=F(24);const wa=g.measureText(a).width,wb=g.measureText(b).width;g.font=F(22,700);const wm=g.measureText(m).width,x=W/2-(wa+wm+wb)/2+(1-k)*40;
+  pill(W/2,L.st,150,46,phase==='final'?'#ff2f55':phase==='fight'&&left<=10&&now*2%1<.5?'#ff7a1f':'#2a1168');txt(st,W/2,L.st+2,28,'#fff',{st:0});
+  pill(150,L.st,210,40,'#2a1168');txt('Раунд '+roundNo,150,L.st+2,22,'#fff',{st:0,w:700});
+  pill(570,L.st,210,40,'#2a1168');txt('Осталось '+alive(),570,L.st+2,22,'#fff',{st:0,w:700});
+  // кто кого выбил
+  if(!(note&&note.t>now)&&phase!=='win')feed.forEach((f,i)=>{const k=back(f.t/.25),y=L.line-12+i*30;g.globalAlpha=clamp((4-f.t)*2,0,1)*(i?.65:1);const a=shown(f.a),b=shown(f.b),m=' выбивает ';g.font=F(24);const wa=g.measureText(a).width,wb=g.measureText(b).width;g.font=F(22,700);const wm=g.measureText(m).width,x=W/2-(wa+wm+wb)/2+(1-k)*40;
     txt(a,x,y,24,'#ffe06b',{a:'left',st:6});txt(m,x+wa,y,22,'#fff',{a:'left',st:6,w:700});txt(b,x+wa+wm,y,24,'#ff9db0',{a:'left',st:6});g.globalAlpha=1});
-  if(!feed.length){const s=phase==='final'||phase==='win'?'Напиши в чат и попади в следующий раунд':'Комментарий или лайк, и твой шарик в бою';const z=1+Math.sin(now*3)*.015;g.save();g.translate(W/2,930);g.scale(z,z);txt(s,0,0,27,'#fff',{st:8,w:700});g.restore()}
-  drawTape();drawTop()}
+  if(note&&note.t>now||!feed.length&&phase!=='win'){const s=note&&note.t>now?note.s:'Лайк, и ты в бою!';const z=1+Math.sin(now*3)*.015;g.save();g.translate(W/2,L.line);g.scale(z,z);txt(s,0,0,27,'#fff',{st:8,w:700});g.restore()}
+  drawTape();drawTop();drawConn()}
 /* бегущая лента: уезжает влево и возвращается справа */
 let TAPE=[],tapeW=0,tapeKey='';
-function buildTape(){const q=C.gifts;TAPE=[
-  {e:'💬',a:'Комментарий',b:'шарик в бой',c:'#3a7bff'},{e:'🌹',a:q?'Роза':'Сила',b:'+'+ROSE+' HP',c:'#1fae5b'},{e:'❤️',a:'Лайк',b:'шарик в бой',c:'#e2335c'},
-  {e:q?'💗':'🛡️',a:q?C.n2:'Защита',b:'щит '+SHIELD,c:'#0d9fc4'},{e:q?'🌸':'⚔️',a:q?C.n3:'Оружие',b:'мечи '+SWORD+' сек + щит',c:'#8a3df0'},{e:q?'🧢':'👑',a:q?C.n4:'Гигант',b:'ГИГАНТ +'+GIANT+' HP',c:'#e07a00'},{e:'⭐',a:'Подписка',b:'шарик в бой',c:'#3a7bff'}];
-  if(q){TAPE[4].e=/пончик/i.test(C.n3)?'🍩':/духи/i.test(C.n3)?'🧴':'🎁';TAPE[5].e=/кепка/i.test(C.n4)?'🧢':/шляпа/i.test(C.n4)?'🎩':/конфетти/i.test(C.n4)?'🎉':'🎁';TAPE[3].e=/сердеч/i.test(C.n2)?'💗':'🎁'}
-  else TAPE[1].e='💚';
+function buildTape(){const q=C.gifts;if(!q)TAPE=[{e:'❤️',a:'Лайк',b:'ты в бою',c:'#e2335c'},...(C.rose?[{e:'🌹',a:'Роза',b:'ты в бою, +'+ROSE+' HP',c:'#8a3df0'}]:[]),{e:'💚',a:'Аптечка на арене',b:'+30 HP',c:'#1fae5b'},{e:'🎲',a:'Сейчас раунд',b:TH.n,c:'#c2307f'},{e:'🏆',a:'Последний на арене',b:'победитель',c:'#0d9fc4'}];else TAPE=[
+  {e:'💬',a:'Комментарий',b:'шарик в бой',c:'#3a7bff'},{e:'🌹',a:'Роза',b:'+'+ROSE+' HP',c:'#1fae5b'},{e:'❤️',a:'Лайк',b:'ты в бою',c:'#e2335c'},
+  {e:/сердеч/i.test(C.n2)?'💗':'🎁',a:C.n2,b:'щит '+SHIELD,c:'#0d9fc4'},{e:/пончик/i.test(C.n3)?'🍩':/духи/i.test(C.n3)?'🧴':'🎁',a:C.n3,b:'мечи '+SWORD+' сек + щит',c:'#8a3df0'},{e:/кепка/i.test(C.n4)?'🧢':/шляпа/i.test(C.n4)?'🎩':/конфетти/i.test(C.n4)?'🎉':'🎁',a:C.n4,b:'ГИГАНТ +'+GIANT+' HP',c:'#e07a00'}];
   tapeW=0;for(const t of TAPE){t.w=74+Math.max(tw(t.a,22,700),tw(t.b,27))+22;t.x=tapeW;tapeW+=t.w+14}}
 const tw=(s,z,w)=>{g.font=F(z,w);return g.measureText(s).width};
-function drawTape(){const k=[C.gifts,C.n2,C.n3,C.n4,fontOk].join();if(k!==tapeKey){tapeKey=k;buildTape()}
-  const y=988,h=84;g.fillStyle='#14063699';g.fillRect(0,y-8,W,h+16);g.fillStyle='#ffd84a';g.fillRect(0,y-11,W,4);g.fillRect(0,y+h+7,W,4);
+function drawTape(){const k=[C.gifts,C.rose,TH.n,C.n2,C.n3,C.n4,fontOk].join();if(k!==tapeKey){tapeKey=k;buildTape()}
+  const y=L.tape,h=L.th;g.fillStyle='#14063699';g.fillRect(0,y-8,W,h+16);g.fillStyle='#ffd84a';g.fillRect(0,y-11,W,4);g.fillRect(0,y+h+7,W,4);
   const off=now*70%tapeW;for(let n=0;n<4;n++)for(const t of TAPE){const x=t.x+n*tapeW-off;if(x>W||x+t.w<0)continue;
     g.fillStyle=t.c;rr(g,x,y,t.w,h,20);g.fill();g.fillStyle='#ffffff26';rr(g,x+4,y+4,t.w-8,h/2-6,16);g.fill();
-    const j=Math.sin(now*4+t.x)*3;drawEmo(t.e,x+40,y+h/2+j,56);txt(t.a,x+74,y+26,22,'#ffffff',{a:'left',st:0,w:700});txt(t.b,x+74,y+57,27,'#fff6b8',{a:'left',st:5,sc:'#00000059'})}}
-function drawTop(){txt('Чемпионы дня',W/2,1112,24,'#ffe06b',{st:7});
-  for(let i=0;i<3;i++){const k=podium[i],o=k&&top[k],x=130+i*230;pill(x,1164,216,60,i===0&&o?'#a35c00':'#2a1168');
-    if(o){const v=viewer({id:k,name:o.name,pic:o.pic,test:o.test});drawBall(v,x-74,1164,26);if(i===0)crown(x-74,1134,.75);txt(cut(clean(o.name),9),x-40,1153,20,'#fff',{a:'left',st:0,w:700});txt('побед: '+o.w,x-40,1177,19,'#ffe06b',{a:'left',st:0,w:700})}
-    else txt((i+1)+' место ждёт',x,1165,20,'#d9cdf5',{st:0,w:500})}}
+    const j=Math.sin(now*4+t.x)*3;drawEmo(t.e,x+40,y+h/2+j,56);txt(t.a,x+74,y+h*.31,22,'#ffffff',{a:'left',st:0,w:700});txt(t.b,x+74,y+h*.68,27,'#fff6b8',{a:'left',st:5,sc:'#00000059'})}}
+function drawConn(){ // без связи игра выглядит живой из-за ботов, поэтому причину пишем прямо на экране
+  if(!curNick)return;const ev=CNT.member+CNT.chat+CNT.like+CNT.gift+CNT.social;let s='',c='';
+  if(!online){s=stText.split(' Переподключение')[0];c='#c4122f'}else if(!ev){s='Связь с эфиром есть, жду зрителей';c='#13803f'}else if(now-onAt<4){s='Связь с эфиром есть';c='#13803f'}
+  if(!s)return;let z=22;while(tw(s,z,700)>W-50&&z>13)z--;g.fillStyle=c;g.fillRect(0,1216,W,44);txt(s,W/2,1239,z,'#fff',{st:0,w:700})}
+function drawTop(){txt('Эфир ведёт игра',W/2,1240,20,'#ffffffcc',{st:5,w:700});txt('Чемпионы дня',W/2,L.tl,24,'#ffe06b',{st:7});
+  for(let i=0;i<3;i++){const k=podium[i],o=k&&top[k],x=130+i*230;pill(x,L.tp,216,60,i===0&&o?'#a35c00':'#2a1168');
+    if(o){const v=viewer({id:k,name:o.name,pic:o.pic,test:o.test});drawBall(v,x-74,L.tp,26);if(i===0)crown(x-74,L.tp-30,.75);txt(cut(clean(o.name),9),x-40,L.tp-11,20,'#fff',{a:'left',st:0,w:700});txt('побед: '+o.w,x-40,L.tp+13,19,'#ffe06b',{a:'left',st:0,w:700})}
+    else txt((i+1)+' место ждёт',x,L.tp+1,20,'#d9cdf5',{st:0,w:500})}}
 function drawGreet(){const e=GC,k=back(e.t/.3),out=clamp((e.d-e.t)/.2,0,1),n=e.l.length;
   const names=e.l.map(q=>cut(clean(q.v.name),n>2?11:16)),pre=n===1&&e.l[0].again?'С возвращением, ':'Привет, ';let s=pre+joinN(names)+(e.more?' и ещё '+e.more:'')+'!';
   let z=n>2?25:32;while(tw(s,z)>W-90-n*46&&z>17)z--;const w=tw(s,z)+n*46+58;
-  g.save();g.globalAlpha=out;g.translate(W/2,222-(1-k)*70);const q=g.createLinearGradient(-w/2,0,w/2,0);q.addColorStop(0,'#ff2f8e');q.addColorStop(1,'#ff9a1f');
+  g.save();g.globalAlpha=out;g.translate(W/2,L.gr-(1-k)*70);const q=g.createLinearGradient(-w/2,0,w/2,0);q.addColorStop(0,'#ff2f8e');q.addColorStop(1,'#ff9a1f');
   g.fillStyle='#14063699';rr(g,-w/2,-24,w,60,30);g.fill();g.fillStyle=q;rr(g,-w/2,-30,w,60,30);g.fill();g.strokeStyle='#fff';g.lineWidth=4;g.stroke();
   e.l.forEach((c,i)=>drawBall(c.v,-w/2+36+i*46,Math.sin(e.t*9+i)*3,25));txt(s,-w/2+20+n*46+4+6,2,z,'#fff',{a:'left',st:0});g.restore()}
-function drawThanks(){const e=TC,k=back(e.t/.35),out=clamp((e.d-e.t)/.25,0,1),big=e.tier>=4,y=big?600:918,R=big?92:58;
-  g.save();g.globalAlpha=out;if(big){g.fillStyle='#12063199';g.fillRect(0,0,W,976);rays(W/2,y-60,420)}
+function drawThanks(){const e=TC,k=back(e.t/.35),out=clamp((e.d-e.t)/.25,0,1),big=e.tier>=4,y=big?A.y+28:L.line-10,R=big?92:58;
+  g.save();g.globalAlpha=out;if(big){g.fillStyle='#12063199';g.fillRect(0,L.top,W,L.tape-12-L.top);rays(W/2,y-60,280)}
   g.translate(W/2,y);g.scale(k,k);const gn=Object.entries(e.g).slice(0,2).map(([a,c])=>gName(a)+(c>1?' ×'+c:'')).join(', '),nm=cut(clean(e.v.name),18),l1='Спасибо, '+nm+'!',l2=cut(gn,24)+': '+['','больше здоровья','щит','мечи и щит','ГИГАНТ'][e.tier];
   if(big){drawBall(e.v,0,-90,R+Math.sin(e.t*8)*4);crown(0,-90-R-24,2.2);let z=54;while(tw(l1,z)>W-60&&z>24)z--;txt(l1,0,50,z,'#ffd84a',{st:14});txt(l2,0,108,32,'#fff',{st:9})}
   else{let z=34;while(tw(l1,z)>W-230&&z>18)z--;const w=Math.max(tw(l1,z),tw(l2,24,700))+R*2+50;g.fillStyle='#14063699';rr(g,-w/2,-44,w,96,48);g.fill();g.fillStyle=['','#17a354','#0d9fc4','#8a3df0'][e.tier];rr(g,-w/2,-50,w,96,48);g.fill();g.strokeStyle='#ffd84a';g.lineWidth=5;g.stroke();drawBall(e.v,-w/2+R-4,-2,R);txt(l1,-w/2+R*2+10,-20,z,'#fff',{a:'left',st:0});txt(l2,-w/2+R*2+10,18,24,'#fff3b0',{a:'left',st:0,w:700})}
   g.restore()}
 function rays(x,y,R){g.save();g.translate(x,y);g.rotate(now*.4);g.fillStyle='#ffd84a2e';for(let i=0;i<14;i++){g.rotate(TAU/14);g.beginPath();g.moveTo(0,0);g.lineTo(R,-R*.11);g.lineTo(R,R*.11);g.fill()}g.restore()}
-function drawWin(){if(!winner)return;const b=winner,v=b.v,k=back(pt/.5),out=clamp((8-pt)*3,0,1);g.save();g.globalAlpha=out;g.fillStyle=`rgba(18,6,49,${.72*clamp(pt*3,0,1)})`;g.fillRect(0,0,W,976);g.beginPath();g.rect(0,0,W,976);g.clip();rays(A.x,A.y-30,620);
+function drawWin(){if(!winner)return;const b=winner,v=b.v,k=back(pt/.5),out=clamp((winT-pt)*3,0,1);g.save();g.globalAlpha=out;g.fillStyle=`rgba(18,6,49,${.72*clamp(pt*3,0,1)})`;g.fillRect(0,L.top,W,L.tape-12-L.top);g.beginPath();g.rect(0,L.top,W,L.tape-12-L.top);g.clip();const q=A.R/FR;g.translate(A.x,A.y);g.scale(q,q);g.translate(-A.x,-A.y);rays(A.x,A.y-30,620);
   if(Math.random()<.12)confetti(5);
   txt('ПОБЕДИТЕЛЬ',A.x,A.y-250*k,68,'#ffd84a',{st:16});const R=135*k;const x=lerp(b.x,A.x,clamp(pt*2.5,0,1)),y=lerp(b.y,A.y-20,clamp(pt*2.5,0,1));
   g.globalCompositeOperation='lighter';g.drawImage(glow(48),x-R*2,y-R*2,R*4,R*4);g.globalCompositeOperation='source-over';drawBall(v,x,y+Math.sin(now*5)*7,R,{rot:Math.sin(now*3)*.08});
-  if(pt>.5)crown(x,lerp(120,y-R-26,1-(1-clamp((pt-.5)*2.5,0,1))**3)+Math.sin(now*5)*7,3);
+  if(pt>.5)crown(x,lerp(L.top+20,y-R-26,1-(1-clamp((pt-.5)*2.5,0,1))**3)+Math.sin(now*5)*7,3);
   const nm=cut(clean(v.name),18);let z=62;while(tw(nm,z)>W-60&&z>26)z--;txt(nm,A.x,A.y+178,z*Math.min(1,k),'#fff',{st:15});const o=top[v.k];
-  if(pt>.6)txt('Выбил(а): '+b.kills+(o?'   Побед сегодня: '+o.w:''),A.x,A.y+236,29,'#ffe9a8',{st:8,w:700});
-  if(pt>1.5)txt('Новый раунд через '+Math.max(1,Math.ceil(8-pt)),A.x,A.y+288,26,'#fff',{st:8,w:700});g.restore()}
+  if(pt>.6)txt('Выбито шариков: '+b.kills+(o?'   Побед сегодня: '+o.w:''),A.x,A.y+236,29,'#ffe9a8',{st:8,w:700});
+  if(pt>1.5)txt('Новый раунд через '+Math.max(1,Math.ceil(winT-pt)),A.x,A.y+284,26,'#fff',{st:8,w:700});if(pt>1.5&&!C.again)txt('Лайк, и ты в новом раунде',A.x,A.y+328,27,'#ffe06b',{st:8,w:700});g.restore()}
 
 /* ---------- цикл: rAF, а если окно закрыто, то таймер из воркера ---------- */
 let last=performance.now(),acc=0,lastRaf=0,fontOk=0,nextErr=0;const ST=1/60;
@@ -448,31 +574,31 @@ if(document.fonts)Promise.all(['900 40px Rubik','700 20px Rubik','500 20px Rubik
 
 /* ---------- эфир: Euler Stream ---------- */
 let ws=null,want=false,retry=null,lastMsg=0,curNick='',curKey='';const streaks=new Map();
-const CLOSE={4401:'Неверный ключ Euler Stream. Проверьте ключ.',4403:'У ключа нет доступа. Проверьте тариф в Euler Stream.',4404:'Эфир ещё не начат. Повторю попытку через 20 секунд.',4005:'Эфир закончился.',4429:'Слишком много подключений с этим ключом. Закройте другие игры (принтер, стенка, угадайка) и подождите пару минут.',4400:'Неверный ник. Проверьте написание.',4555:'Время соединения истекло.',4006:'Долго не было событий.'};
-let stText='';const status=t=>{stText=t;$('status').textContent=t;dbg()},dot=c=>$('dot').style.background=c;
+const CLOSE={4401:'Неверный ключ Euler Stream. Проверьте ключ.',4403:'У ключа нет доступа. Проверьте тариф в Euler Stream.',4404:'Эфир ещё не начат. Повторю попытку через 20 секунд.',4005:'Эфир закончился.',4429:'Ключ занят другой игрой или кончился лимит. Закройте принтер.',4400:'Неверный ник. Проверьте написание.',4555:'Время соединения истекло.',4006:'Долго не было событий.'};
+let stText='',online=false,onAt=0,stAt=0;const status=t=>{stText=t;stAt=now;$('status').textContent=t;dbg()},dot=c=>$('dot').style.background=c;
 function log(t){const l=$('log');l.textContent=(t+'\n'+l.textContent).slice(0,4000);logLast=t;dbg()}
 let logLast='';
-function open(nick,key){curNick=nick;curKey=key;lastMsg=Date.now();clearTimeout(retry);dot('#f5b400');if(ws)try{ws.onclose=null;ws.close()}catch(e){}
+function open(nick,key){curNick=nick;curKey=key;lastMsg=Date.now();online=false;clearTimeout(retry);dot('#f5b400');if(ws)try{ws.onclose=null;ws.close()}catch(e){}
   status('Подключаюсь к эфиру @'+nick+'…');
   try{ws=new WebSocket((window.__ws||'wss://ws.eulerstream.com')+'?uniqueId='+encodeURIComponent(nick)+'&apiKey='+encodeURIComponent(key))}catch(e){status('Не удалось открыть соединение: '+e.message);return}
-  ws.onopen=()=>{lastMsg=Date.now();dot('#2ecc71');status('Подключено к @'+nick+'.')};
+  ws.onopen=()=>{lastMsg=Date.now();online=true;onAt=now;if(!open.said){open.said=1;sayV('test','Игра подключена к эфиру!')}dot('#2ecc71');status('Подключено к @'+nick+'.')};
   ws.onmessage=ev=>{lastMsg=Date.now();if(typeof ev.data!=='string')return;let d;try{d=JSON.parse(ev.data)}catch(e){return}try{handle(d)}catch(e){log('ошибка события: '+e.message)}};
   ws.onerror=()=>log('ошибка соединения');
-  ws.onclose=ev=>{dot('#e74c3c');const m=CLOSE[ev.code]||(ev.code===1006?'Не удалось связаться с Euler Stream.':'Соединение закрыто, код '+ev.code+'.');log('закрыто: код '+ev.code+' '+(ev.reason||''));
+  ws.onclose=ev=>{online=false;dot('#e74c3c');const m=CLOSE[ev.code]||(ev.code===1006?'Не удалось связаться с Euler Stream.':'Соединение закрыто, код '+ev.code+'.');log('закрыто: код '+ev.code+' '+(ev.reason||''));
     if(!want){status('Отключено.');return}if([4400,4401,4403].includes(ev.code)){status(m);want=false;return}
-    const w=ev.code===4404||ev.code===4005?20:ev.code===4429?60:5;status(m+' Переподключение через '+w+' с.');retry=setTimeout(()=>want&&open(nick,key),w*1000);lastMsg=Date.now()+w*1000}}
+    const w=ev.code===4404||ev.code===4005?20:ev.code===4429?30:5;status(m+' Переподключение через '+w+' с.');retry=setTimeout(()=>want&&open(nick,key),w*1000);lastMsg=Date.now()+w*1000}}
 setInterval(()=>{if(want&&curNick&&Date.now()-lastMsg>120000){log('тишина 2 минуты, переподключаюсь');open(curNick,curKey)}},10000);
 addEventListener('online',()=>{if(want&&curNick)open(curNick,curKey)});
 const pick=(o,...ps)=>{for(const p of ps){let v=o;for(const k of p.split('.')){if(v==null)break;v=v[k]}if(v!=null&&v!=='')return v}};
 function userOf(x){const u=x.user||x.fromUser||x,name=String(pick(u,'nickname','uniqueId')||'').slice(0,40);if(!name)return null;
   let pic=pick(u,'profilePictureMedium.url.0','profilePicture.url.0','profilePicture.urls.0','profilePicture.urlList.0','avatarThumb.urlList.0','avatarThumb.url.0','profilePictureUrl');if(typeof pic!=='string'||!/^https:\/\//.test(pic))pic='';
   return{name,id:String(pick(u,'uniqueId','userId')||''),pic}}
-const CNT={member:0,chat:0,like:0,gift:0,social:0};let lastGift='';
+const CNT={member:0,chat:0,like:0,gift:0,social:0};let lastGift='',evType='';
 function dbg(){$('counts').textContent=`Из эфира: заходов ${CNT.member}, комментариев ${CNT.chat}, лайков ${CNT.like}, подарков ${CNT.gift}, подписок и репостов ${CNT.social}.`;
-  if(QS.get('debug'))$('dbg').textContent=`${stText}\nзашли ${CNT.member} · комм ${CNT.chat} · лайки ${CNT.like} · подарки ${CNT.gift} · подп/реп ${CNT.social} · голос: ${C.voice?netTTS()?'интернет':'система':'выкл'} · звук: ${AC?AC.state:'нет'}\nпоследний подарок: ${lastGift||'не было'} ${logLast?'· '+logLast:''}`}
+  if(QS.get('debug'))$('dbg').textContent=`${stText}\nзашли ${CNT.member} · комм ${CNT.chat} · лайки ${CNT.like} · подарки ${CNT.gift} · подп/реп ${CNT.social} · голос: ${C.voice?netTTS()?'интернет':'система':'выкл'} · звук: ${AC?AC.state:'нет'}\nпоследнее событие: ${evType||'не было'} · подарок: ${lastGift||'не было'} ${logLast?'· '+logLast:''}`}
 function handle(d){for(const m of Array.isArray(d)?d:Array.isArray(d.messages)?d.messages:[d]){if(!m)continue;
-  const type=String(pick(m,'type','event','method')||'').replace(/^Webcast/,'').replace(/Message$/,'').toLowerCase(),x=m.data&&typeof m.data==='object'?m.data:m,u=userOf(x);
-  if($('showlog').checked)log(type+' '+(u?u.name:''));if(!u)continue;
+  const type=String(pick(m,'type','event','method')||'').replace(/^Webcast/,'').replace(/Message$/,'').replace(/^live|event$/gi,'').toLowerCase().replace('comment','chat'),x=m.data&&typeof m.data==='object'?m.data:m,u=userOf(x);
+  evType=type;if(type==='syntheticleave'){const v=V.get(String(pick(x,'user.displayId','user.uniqueId')||''));if(v&&v.ball&&!v.ball.paid&&canFight())goAway(v.ball);continue}if($('showlog').checked)log(type+' '+(u?u.name:''));if(!u)continue;
   if(type==='gift'){CNT.gift++;const gid=pick(x,'giftId','giftDetails.id','gift.id')||0,name=String(pick(x,'giftDetails.giftName','gift.name','giftName')||'Подарок'),dia=+pick(x,'giftDetails.diamondCount','gift.diamondCount','diamondCount')||1,rc=+pick(x,'repeatCount','comboCount')||1,end=!!+pick(x,'repeatEnd')||x.repeatEnd===true;
     // серия присылает растущий счётчик: считаем только прибавку, одну серию узнаём по groupId
     const k=(u.id||u.name)+'|'+gid+'|'+(x.groupId||''),p=streaks.get(k);let n=rc;if(p&&Date.now()-p.t<30000&&(rc>=p.c||x.groupId))n=Math.max(0,rc-p.c);
@@ -484,14 +610,14 @@ function handle(d){for(const m of Array.isArray(d)?d:Array.isArray(d.messages)?d
   else if(type==='social'||type==='follow'||type==='share'){CNT.social++;const a=(String(pick(x,'displayType','common.displayText.key','common.displayText.displayType','label')||'')+' '+type).toLowerCase();on(/follow/.test(a)?'follow':'share',u)}
   }dbg()}
 function on(kind,u,p){const v=viewer(u);greet(v); // кого TikTok не прислал при входе, здороваемся при первом действии
-  if(kind==='join')return;
+  if(kind==='join'){if(v.ball)v.act=now;else if(v.away&&canFight()){v.act=now;comeBack(v)}return}
   if(kind==='gift')gift(v,p.name,p.dia,p.n);
-  else{enter(v,kind,kind==='chat'?cut(clean(p),40):'');if(kind==='follow'&&!v.fol){v.fol=1;if(!v.test)sayV('follow',spk(v.name)+', спасибо за подписку!')}}}
+  else{if(kind==='chat'){enter(v,kind,cut(clean(p),40));reply(v,String(p))}else enter(v,kind,'');if(kind==='follow'&&!v.fol){v.fol=1;if(!v.test)sayV('follow',spk(v.name)+', спасибо за подписку!')}}}
 
 /* ---------- проверка без эфира ---------- */
 const TN=['Алина','Макс','Кирилл 🔥','Даша','Тимур','Ника','Олег','Соня','Артём','Лера','Витя','Милана','Рома','Катя','Денис','Полина','Женя','Ира','Стас','Юля','Паша','Лиза','Глеб','Маша'],TT=['Я в игре!','Давай, шарик!','Кто победит?','Ого','Держись!','Реванш!','Всем привет'];let ti=0;
 function demo(t){ac();const nx=t==='join'||Math.random()<.35?ti++%TN.length:Math.floor(rnd(0,Math.max(1,Math.min(ti,TN.length)))),u={id:'test:'+nx,name:TN[nx],test:true};
-  if(t[0]==='g')on('gift',u,{g1:{name:'Роза',dia:1,n:1},g2:{name:C.n2,dia:C.t2,n:1},g3:{name:C.n3,dia:C.t3,n:1},g4:{name:C.n4,dia:C.t4,n:1}}[t]);else on(t,u,TT[Math.floor(rnd(0,TT.length))])}
+  if(t[0]==='g')on('gift',u,{g1:{name:'Роза',dia:1,n:1},g2:{name:C.n2,dia:C.t2,n:1},g3:{name:C.n3,dia:C.t3,n:1},g4:{name:C.n4,dia:C.t4,n:1}}[t]);else on(t,u,any(TT))}
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>demo(b.dataset.t));
 let autoT=0;function auto(o){clearInterval(autoT);$('auto').checked=o;if(o)autoT=setInterval(()=>{const x=Math.random();demo(x<.2?'join':x<.58?'chat':x<.76?'like':x<.8?'follow':x<.92?'g1':x<.96?'g2':x<.988?'g3':'g4')},1100)}
 $('auto').onchange=e=>auto(e.target.checked);
@@ -499,11 +625,11 @@ $('restart').onclick=()=>{auto(false);for(const k in top)if(top[k].test)delete t
 
 /* ---------- панель ---------- */
 for(const k in DEF){const el=$(k);if(!el)continue;const b=typeof DEF[k]==='boolean',n=typeof DEF[k]==='number';if(b)el.checked=C[k];else el.value=C[k];
-  el.onchange=()=>{let v=b?el.checked:n?clamp(+el.value||0,+el.min||0,+el.max||1e6):el.value.trim()||DEF[k];C[k]=v;if(!b)el.value=v;S.set(k,v);if(k==='keep')fit()}}
+  el.onchange=()=>{let v=b?el.checked:n?clamp(+el.value||0,+el.min||0,+el.max||1e6):el.value.trim()||DEF[k];C[k]=v;if(!b)el.value=v;S.set(k==='bots'?'maxbots':k,v);if(k==='keep')fit();if(k==='cam')layout()}}
 const qN=(QS.get('nick')||'').replace(/^@/,'').trim(),qK=(QS.get('key')||'').trim();
 $('nick').value=qN||S.get('nick','')||S.get('nick','','pr_')||S.get('nick','','ss_');$('key').value=qK||S.get('key','')||S.get('key','','pr_')||S.get('key','','ss_');
 $('connect').onclick=()=>{ac();const n=$('nick').value.trim().replace(/^@/,''),k=$('key').value.trim();if(!n||!k){status(n?'Вставьте ключ Euler Stream.':'Введите ник в TikTok.');return}S.set('nick',n);S.set('key',k);auto(false);want=true;open(n,k)};
-$('disconnect').onclick=()=>{want=false;clearTimeout(retry);dot('#777');if(ws)try{ws.close()}catch(e){}status('Отключено.')};
+$('disconnect').onclick=()=>{want=false;clearTimeout(retry);dot('#777');if(ws)try{ws.close()}catch(e){}online=false;curNick='';status('Отключено.')};
 $('vTest').onclick=()=>{ac();sayV('test','Проверка голоса. Привет, Валерия! Спасибо за розу!')};$('clearTop').onclick=()=>{top={};saveTop()};
 $('showlog').onchange=e=>$('log').style.display=e.target.checked?'block':'none';
 $('gear').onclick=()=>$('panel').classList.toggle('open');$('close').onclick=()=>$('panel').classList.remove('open');
